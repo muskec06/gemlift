@@ -12,12 +12,14 @@ from gemlift import __version__
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.compile import Compiled, compile_manifest
+from gemlift.deploy import DeployError, Remote, deploy
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import GraphError, input_problems, read_graph
 from gemlift.model.images import fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
+from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.schema import SchemaError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
@@ -83,6 +85,30 @@ def compile_command(
     except (SchemaError, FetchError, ToolchainError) as exc:
         _fail(exc)
     typer.echo(_compile_text(done))
+
+
+@app.command("deploy")
+def deploy_command(
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
+    user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
+) -> None:
+    """Copy a compiled model to the board over SSH and verify it there."""
+    try:
+        remote = _remote(read_record(folder)["board"], host, user)
+        sent = deploy(folder, remote)
+    except (SchemaError, ArtifactError, DeployError) as exc:
+        _fail(exc)
+    typer.echo(f"{remote.user}@{remote.host}: {'deployed and verified' if sent else 'already there, files verified'}")
+
+
+def _remote(board: str, host: str | None, user: str | None) -> Remote:
+    ssh = load_profile(board).ssh
+    host = host or (ssh.host_hint if ssh else None)
+    user = user or (ssh.user if ssh else None)
+    if not host or not user:
+        raise DeployError(f"board {board} has no default address; use --host and --user")
+    return Remote(host, user)
 
 
 def _compile_text(done: Compiled) -> str:

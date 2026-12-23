@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md), then [phase-1/05-phase1-gate](steps/phase-1/05-phase1-gate.md). Every open step waits for the board run.
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-2/02-onboard-runner](steps/phase-2/02-onboard-runner.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 1 interim](reports/2026-12-23-phase-1-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -32,7 +32,24 @@ Rules: CLAUDE.md → "Session routine".
 | [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | done |
 | [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
+## Phase 2 — Deploy and run (started ahead of the earlier gates)
+
+| Step | State |
+| --- | --- |
+| [01-ssh-deploy](steps/phase-2/01-ssh-deploy.md) | done |
+| [02-onboard-runner](steps/phase-2/02-onboard-runner.md) | pending |
+| [03-run-command](steps/phase-2/03-run-command.md) | pending |
+| [04-board-test-models](steps/phase-2/04-board-test-models.md) | pending |
+| [05-phase2-gate](steps/phase-2/05-phase2-gate.md) | pending |
+
 ## Handoff notes (last 3)
+
+### phase-2/01-ssh-deploy — done (this commit)
+- What exists: gemlift/deploy.py (`Remote(host, user).run(script, stdin)`, `deploy(folder, remote)`, `code_archive`, `lib_folder`, `remote_folder`), gemlift/onboard/receive.py, tests/conftest.py (`board` fixture tree).
+- Next step will use: `code_archive` (the backend's on-board file joins it), `read_record`.
+- Run: `uv run gemlift deploy artifacts/<name>/<key> --host <board>`
+- Decision: D-031, D-032.
+- Open/problem: tried against a real SSH server on a PC with an imitated board tree, never on the board.
 
 ### phase-1/03b-calibration-images — done (this commit)
 - What exists: gemlift/preprocess.py (`load_image`, `normalize`), model/images.py (`fetch_images`, `image_paths`, `digest`), `compare_detections` in worker.py, examples/datasets/coco-calibration.yaml.
@@ -48,13 +65,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml --random-calibration 2` (after `model fetch`, `vendor fetch`; Docker running)
 - Decision: D-024, D-025, D-026.
 - Open/problem: nano-lite's output is not checked: on random input emulation and CPU return different numbers of detections.
-
-### 1/04-artifact-layout — done (284431c)
-- What exists: gemlift/onboard/artifact.py (`make_key(inputs)`, `write_record(folder, record)`, `read_record(folder, board, sdk)`, `ArtifactError`), standard library only.
-- Next step will use: these three; `toolchain.run_worker`.
-- Run: `uv run pytest -q tests/test_artifact.py`
-- Decision: 03 split: 03a needs no owner decision, 03b needs calibration images and an image library.
-- Open/problem: tried by hand: the compile needs `--shm-size` (Docker's 64 MB ends in a bus error); YOLOX-nano then compiles in 13 s, 358 of 367 nodes offloaded in 2 subgraphs.
 
 ## Tried and rejected
 - (none)

@@ -35,3 +35,5 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-028 | 2026-12-23 | 1/03b | Calibration uses 20 COCO val2017 images: a list of URLs and SHA256 in examples/datasets/, files downloaded, never committed | Owner's decision; the images have mixed licenses |
 | D-029 | 2026-12-23 | 1/03b | Accuracy is never measured on the calibration images | The compiler has seen them; the result would look too good |
 | D-030 | 2026-12-23 | 1/03b | Detection models are checked in emulation by matching confident boxes (same label, IoU 0.5), others by correlation | The accelerator suppresses overlapping boxes and pads to 200 rows, so rows do not line up with the CPU's |
+| D-031 | 2026-12-23 | 2/01 | Phase 2 steps that need no board start before the gates of phases 0 and 1; one later board run serves all three gates | Owner: leave the board for later and continue |
+| D-032 | 2026-12-23 | 2/01 | Deploy uses the PC's own ssh and tar, everything on the board under ~/.gemlift, on-board code sent along by content hash | No clone or install needed on the board; no SSH library, no stored password |

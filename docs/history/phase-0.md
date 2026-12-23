@@ -58,3 +58,10 @@
 - Next step will use: `run_worker` with a new worker command; mounts are {container path: (host path, writable)}.
 - Run: `uv run gemlift vendor check` (cloud session: start `dockerd` first). Result here: "ONNX Runtime 1.15.0 with TIDLCompilationProvider: OK".
 - Decision: D-023; behind a TLS proxy the PC's CA file (PIP_CERT or SSL_CERT_FILE) is passed as a build secret.
+
+### 1/04-artifact-layout — done (284431c)
+- What exists: gemlift/onboard/artifact.py (`make_key(inputs)`, `write_record(folder, record)`, `read_record(folder, board, sdk)`, `ArtifactError`), standard library only.
+- Next step will use: these three; `toolchain.run_worker`.
+- Run: `uv run pytest -q tests/test_artifact.py`
+- Decision: 03 split: 03a needs no owner decision, 03b needs calibration images and an image library.
+- Open/problem: tried by hand: the compile needs `--shm-size` (Docker's 64 MB ends in a bus error); YOLOX-nano then compiles in 13 s, 358 of 367 nodes offloaded in 2 subgraphs.

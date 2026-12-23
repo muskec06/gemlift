@@ -93,7 +93,7 @@ class Doctor:
         if not name:
             return [Item("os", "", "unknown", "no PRETTY_NAME in /etc/os-release")]
         expected = self._expected("os")
-        return self._compare("os", name, expected, _has_prefix(name, expected))
+        return self._compare("os", name, expected, has_prefix(name, expected))
 
     def _image(self) -> "list[Item]":
         release = self._os_release()
@@ -107,7 +107,7 @@ class Doctor:
 
     def _python(self) -> "list[Item]":
         expected = self._expected("python")
-        return self._compare("python", self.python, expected, _has_prefix(self.python, expected))
+        return self._compare("python", self.python, expected, has_prefix(self.python, expected))
 
     def _ram(self) -> "list[Item]":
         for line in self._read("proc/meminfo").splitlines():
@@ -129,7 +129,7 @@ class Doctor:
         if not version:
             return [Item("sdk", "", self.missing, f"package {package} not installed")]
         expected = self._expected("edgeai_sdk")
-        return self._compare("sdk", version, expected, _has_prefix(version, expected))
+        return self._compare("sdk", version, expected, has_prefix(version, expected))
 
     def _packages(self) -> "list[Item]":
         installed = self._installed()
@@ -213,7 +213,7 @@ class Doctor:
         return result
 
 
-def _has_prefix(value: str, prefix: str) -> bool:
+def has_prefix(value: str, prefix: str) -> bool:
     """True for 3.10.12 with 3.10, false for 3.100 with 3.10."""
     return value.startswith(prefix) and not value[len(prefix) : len(prefix) + 1].isdigit()
 

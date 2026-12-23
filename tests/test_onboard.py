@@ -12,43 +12,10 @@ import yaml
 from gemlift.onboard.board_test import MAX_LINES, summary_lines
 from gemlift.onboard.doctor import Doctor, Item, detect_board, diagnose
 from gemlift.onboard.profile import boards_dir, read_profile
+from tests.conftest import write
 
 ROOT = Path(__file__).resolve().parent.parent
 PROFILE = boards_dir() / "t3-gem-o1" / "profile.yaml"
-PACKAGES = {
-    "t3-gem-o1-edgeai": "11.0-3~ubuntu22.04",
-    "t3-edgeai-firmware": "11.0.1",
-    "arm-tidl-j722s": "11.0.0-2~ubuntu22.04",
-    "t3-onnxruntime": "1.15.0-3~ubuntu22.04",
-}
-
-
-def write(root: Path, name: str, text: str = "") -> None:
-    path = root / name
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text, encoding="utf-8")
-
-
-@pytest.fixture
-def board(tmp_path: Path) -> Path:
-    """A file tree that looks like a prepared O1. It imitates documented values, it is not a board run."""
-    root = tmp_path / "board"
-    write(root, "proc/device-tree/model", "T3 Gemstone O1 Obsidian\x00")
-    write(root, "etc/os-release", 'NAME="Ubuntu"\nPRETTY_NAME="Ubuntu 22.04.5 LTS"\nIMAGE_VERSION=test\n')
-    write(root, "proc/sys/kernel/osrelease", "6.12.24-ti\n")
-    write(root, "proc/meminfo", "MemTotal:        2577408 kB\nMemFree: 1 kB\n")
-    blocks = [f"Package: {n}\nStatus: install ok installed\nVersion: {v}\n" for n, v in PACKAGES.items()]
-    blocks.append("Package: gone\nStatus: deinstall ok config-files\nVersion: 1\nDescription: x\n more: text\n")
-    write(root, "var/lib/dpkg/status", "\n".join(blocks))
-    write(root, "opt/t3-edgeai-env")
-    write(root, "usr/lib/libvx_tidl_rt.so")
-    write(root, "usr/lib/libvx_tidl_rt.so.1.0")
-    write(root, "usr/lib/libtidl_onnxrt_EP.so")
-    for index, name in enumerate(("j722s-c71_0-fw", "j722s-c71_1-fw")):
-        write(root, f"sys/class/remoteproc/remoteproc{index}/firmware", f"{name}\n")
-        write(root, f"sys/class/remoteproc/remoteproc{index}/state", "running\n")
-    write(root, "dev/mem")
-    return root
 
 
 def run(root: Path, access: bool = True, python: str = "3.10.12") -> dict[str, Item]:
