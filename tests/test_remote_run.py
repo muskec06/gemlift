@@ -1,0 +1,99 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+from pathlib import Path
+
+import numpy
+import pytest
+from PIL import Image
+from typer.testing import CliRunner
+
+from gemlift.cli import app
+from gemlift.deploy import DeployError, Remote
+from gemlift.onboard.artifact import write_record
+from gemlift.remote_run import run_on_board
+from tests.conftest import write
+
+REMOTE = Remote("board", "gemstone")
+# Stands in for the ONNX Runtime of the board image: one accelerated part, output = 2 x input.
+RUNTIME = """
+import json, sys
+__version__ = "fake"
+print("vendor noise")
+class SessionOptions: pass
+def get_available_providers(): return ["TIDLExecutionProvider", "CPUExecutionProvider"]
+class Named: name = "y"
+class InferenceSession:
+    def __init__(self, model, settings, providers, provider_options):
+        self.prefix, self.runs = settings.profile_file_prefix, 0
+    def get_outputs(self): return [Named]
+    def run(self, _, inputs):
+        self.runs += 1
+        return [inputs["x"] * 2]
+    def get_TI_benchmark_data(self):
+        return {"ts:subgraph_0_proc_start": 1000, "ts:subgraph_0_proc_end": 5000} if ACCELERATED else {}
+    def end_profiling(self):
+        place = "TIDLExecutionProvider" if ACCELERATED else "CPUExecutionProvider"
+        event = {"cat": "Node", "name": "n_kernel_time", "args": {"provider": place}}
+        with open(self.prefix + ".json", "w") as file: json.dump([event] * self.runs, file)
+        return self.prefix + ".json"
+"""
+
+
+@pytest.fixture
+def model(tmp_path: Path, board: Path, home: Path) -> Path:
+    install_runtime(board, True)
+    folder = tmp_path / "small" / "abc"
+    folder.mkdir(parents=True)
+    (folder / "model.onnx").write_bytes(b"model")
+    record = {"name": "small", "key": "abc", "board": "t3-gem-o1", "sdk": "11.0", "model_sha256": "0"}
+    record |= {"input": {"name": "x", "shape": [1, 3, 4, 4], "dtype": "float32"}, "result": {"subgraphs": 1}}
+    preprocessing = {"color_order": "RGB", "resize": "stretch", "pad_value": 0, "mean": [0.0] * 3, "scale": [1.0] * 3}
+    write_record(folder, {**record, "preprocessing": preprocessing})
+    return folder
+
+
+def install_runtime(board: Path, accelerated: bool) -> None:
+    write(board, "runtime/onnxruntime.py", RUNTIME.replace("ACCELERATED", str(accelerated)))
+    write(board, "opt/t3-edgeai-env", f"echo SDK: 11_00_00\nexport PYTHONPATH={board}/runtime\n")
+
+
+def test_images_go_and_outputs_come_back(model: Path, board: Path, home: Path, tmp_path: Path) -> None:
+    images = [tmp_path / "a" / "dog.png", tmp_path / "b" / "dog.png"]  # same name twice
+    for value, path in enumerate(images, 1):
+        path.parent.mkdir()
+        Image.new("RGB", (4, 4), (value, value, value)).save(path)
+    out = tmp_path / "out"
+    record = run_on_board(model, REMOTE, images, out, root=str(board))
+    assert (record["ran_on"], record["runs"], record["input"]) == ("accelerator", 2, "files")
+    assert record["accelerator_ms"][0] == {"0": 0.004}
+    assert numpy.load(out / "0001-dog.0.npy").max() == 4
+    assert "vendor noise" in (out / "log.txt").read_text()
+    assert sorted(path.name for path in (home / ".gemlift").iterdir()) == ["artifacts", "lib"]
+
+
+def test_cpu_fallback_is_reported(model: Path, board: Path, tmp_path: Path) -> None:
+    install_runtime(board, False)
+    assert run_on_board(model, REMOTE, [], tmp_path / "out", root=str(board))["ran_on"] == "cpu"
+
+
+def test_reason_reaches_the_pc(model: Path, board: Path, tmp_path: Path) -> None:
+    write(board, "runtime/onnxruntime.py", "raise OSError('libtidl missing')\n")
+    with pytest.raises(DeployError, match="error: OSError: libtidl missing"):
+        run_on_board(model, REMOTE, [], tmp_path / "out", root=str(board))
+    assert not (tmp_path / "out").exists()
+
+
+def test_sudo_only_when_asked(model: Path, board: Path, tmp_path: Path) -> None:
+    sudo = tmp_path / "bin" / "sudo"
+    sudo.write_text(f'#!/bin/sh\ntouch {tmp_path}/used\nexec "$@"\n')
+    sudo.chmod(0o755)
+    run_on_board(model, REMOTE, [], tmp_path / "out", root=str(board))
+    assert not (tmp_path / "used").exists()
+    run_on_board(model, REMOTE, [], tmp_path / "out", sudo=True, root=str(board))
+    assert (tmp_path / "used").exists()
+
+
+def test_cli_on_a_pc_says_why(model: Path) -> None:
+    result = CliRunner().invoke(app, ["run", str(model), "--host", "board"])
+    assert result.exit_code == 1
+    assert "this machine is not a known board" in result.output

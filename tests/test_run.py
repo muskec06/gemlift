@@ -1,7 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -73,7 +72,7 @@ def model(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         def close(self) -> dict[str, int]:
             return {"accelerator": self.calls, "cpu": 0}
 
-    monkeypatch.setitem(sys.modules, "backend_runtime", SimpleNamespace(Session=Session))
+    monkeypatch.setattr(run, "load_runtime", lambda _: SimpleNamespace(Session=Session))
     folder = tmp_path / "model"
     folder.mkdir()
     record = {"name": "small", "key": "abc", "board": "t3-gem-o1", "sdk": "11.0", "model_sha256": "0"}

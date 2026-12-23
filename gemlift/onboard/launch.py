@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+"""Start run.py the way this board needs it: its environment file, and root if asked for."""
+
+import argparse
+import json
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+from gemlift.onboard.artifact import ArtifactError, read_record
+from gemlift.onboard.profile import PROFILE_NAME, boards_dir, read_profile, text_at
+from gemlift.onboard.run import RECORD
+
+# $1: folder with gemlift, $2: environment file, rest: arguments of run.py.
+# Root must not leave files behind that the normal user cannot read or delete.
+SCRIPT = """umask 022
+lib=$1 env=$2; shift 2
+if [ -f "$env" ]; then . "$env"; fi
+PYTHONPATH="$lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -B -m gemlift.onboard.run "$@"
+"""
+LOG = "log.txt"
+
+
+class RunError(Exception):
+    """The model did not run, or the records of the run contradict each other."""
+
+
+def launch(
+    folder: Path, out: Path, inputs: "Path | None" = None, sudo: bool = False, root: Path = Path("/")
+) -> "dict[str, Any]":
+    """run.json's content. Everything the vendor libraries print goes to log.txt in `out`."""
+    board = str(read_record(folder)["board"])
+    env_file = text_at(read_profile(boards_dir() / board / PROFILE_NAME), "checks", "env_file")
+    lib = Path(__file__).resolve().parents[2]
+    command = ["bash", "-c", SCRIPT, "gemlift-run", str(lib), str(root / env_file.lstrip("/"))]
+    command += [str(folder.resolve()), "--out", str(out.resolve()), "--root", str(root)]
+    if inputs is not None:
+        command += ["--inputs", str(inputs.resolve())]
+    with (out / LOG).open("w", encoding="utf-8") as log:
+        result = subprocess.run([*(["sudo"] if sudo else []), *command], stdout=log, stderr=subprocess.PIPE)
+        errors = result.stderr.decode(errors="replace")
+        log.write(errors)
+    if result.returncode != 0:
+        lines = [line for line in errors.strip().splitlines() if line.strip()]
+        ours = [line for line in lines if line.startswith("error: ")]
+        raise RunError((ours or lines or [f"exit code {result.returncode}"])[-1])
+    answer: dict[str, Any] = json.loads((out / RECORD).read_text(encoding="utf-8"))
+    return answer
+
+
+def main(argv: "list[str] | None" = None) -> int:
+    parser = argparse.ArgumentParser(prog="launch")
+    parser.add_argument("folder", type=Path)
+    parser.add_argument("--inputs", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--sudo", action="store_true")
+    parser.add_argument("--root", type=Path, default=Path("/"), help="another file system root, for tests")
+    args = parser.parse_args(argv)
+    try:
+        launch(args.folder, args.out, args.inputs, args.sudo, args.root)
+    except (ArtifactError, RunError) as exc:
+        print(exc, file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

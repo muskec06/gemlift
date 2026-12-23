@@ -21,6 +21,7 @@ from gemlift.backends import get_backend
 from gemlift.board import load_profile
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.profile import PROFILE_NAME, boards_dir
+from gemlift.onboard.run import RUNTIME_NAME
 
 PACKAGE = Path(__file__).resolve().parent
 CONNECT_TIMEOUT_S = 15
@@ -57,7 +58,8 @@ class Remote:
 def code_archive(board: str) -> bytes:
     """gemlift's on-board code, the board's backend runtime and the profiles; the same bytes for the same files."""
     files = {f"gemlift/onboard/{path.name}": path for path in (PACKAGE / "onboard").glob("*.py")}
-    files["backend_runtime.py"] = get_backend(load_profile(board).accelerator.backend).board_runtime()
+    backend = load_profile(board).accelerator.backend
+    files[f"gemlift/backends/{backend}/{RUNTIME_NAME}"] = get_backend(backend).board_runtime()
     files["gemlift/__init__.py"] = PACKAGE / "__init__.py"
     for path in boards_dir().glob(f"*/{PROFILE_NAME}"):
         files[f"gemlift/_boards/{path.parent.name}/{PROFILE_NAME}"] = path

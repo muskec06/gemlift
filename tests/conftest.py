@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import os
 from pathlib import Path
 
 import pytest
@@ -38,3 +39,26 @@ def board(tmp_path: Path) -> Path:
         write(root, f"sys/class/remoteproc/remoteproc{index}/state", "running\n")
     write(root, "dev/mem")
     return root
+
+
+# Runs the command here, in a home folder of its own, after a login message.
+SSH = """#!/bin/sh
+echo call >> "$SSH_CALLS"
+for last; do :; done
+echo Welcome
+HOME="$BOARD_HOME" exec sh -c "$last"
+"""
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tools / "ssh").write_text(SSH)
+    (tools / "ssh").chmod(0o755)
+    folder = tmp_path / "home"
+    folder.mkdir()
+    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setenv("BOARD_HOME", str(folder))
+    monkeypatch.setenv("SSH_CALLS", str(tmp_path / "calls"))
+    return folder

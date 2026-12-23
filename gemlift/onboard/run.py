@@ -3,12 +3,13 @@
 """Run a deployed model and say from the runtime's records where it ran.
 
 Standard library plus the numpy of the board image. The vendor runtime comes
-from the backend: a module `backend_runtime` with a class Session(folder, work)
-that has `version`, `outputs`, `run(inputs)` and `close()`.
+from the board's backend: gemlift/backends/<backend>/board_runtime.py has a class
+Session(folder, work) with `version`, `outputs`, `run(inputs)` and `close()`.
 """
 
 import argparse
 import importlib
+import importlib.util
 import json
 import os
 import sys
@@ -18,8 +19,10 @@ from typing import Any
 
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.onboard.doctor import detect_board
+from gemlift.onboard.profile import PROFILE_NAME, boards_dir, read_profile, text_at
 
 RECORD = "run.json"
+RUNTIME_NAME = "board_runtime.py"
 
 
 def placement(expected: int, parts: "list[dict[str, float]]", nodes: "dict[str, int]", on_board: bool) -> str:
@@ -41,6 +44,18 @@ def placement(expected: int, parts: "list[dict[str, float]]", nodes: "dict[str, 
     return "accelerator+cpu" if nodes["cpu"] else "accelerator"
 
 
+def load_runtime(board: str) -> Any:
+    """Loaded by path: importing the backend's package would need the PC's dependencies."""
+    backend = text_at(read_profile(boards_dir() / board / PROFILE_NAME), "accelerator", "backend")
+    path = Path(__file__).resolve().parents[1] / "backends" / backend / RUNTIME_NAME
+    spec = importlib.util.spec_from_file_location("board_runtime", path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"{path}: cannot be loaded")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def random_input(spec: "dict[str, Any]") -> Any:
     """Random pixels without preprocessing: proves that the model runs, says nothing about its answers."""
     numpy: Any = importlib.import_module("numpy")
@@ -55,7 +70,7 @@ def run_model(folder: Path, inputs: "list[Path]", out: "Path | None", root: Path
     if board is not None and board != record["board"]:
         raise ArtifactError(f"{folder}: made for {record['board']}, this is {board}")
     numpy: Any = importlib.import_module("numpy")
-    runtime: Any = importlib.import_module("backend_runtime")
+    runtime = load_runtime(record["board"])
     spec = record["input"]
     parts: list[dict[str, float]] = []
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:

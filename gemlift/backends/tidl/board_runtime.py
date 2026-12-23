@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Runs ON THE BOARD, sent there as backend_runtime.py by `gemlift deploy`.
+"""Runs ON THE BOARD; imports nothing from gemlift.
 
 Standard library plus the ONNX Runtime of the board image (D-033). gemlift's
 runner calls it; see gemlift/onboard/run.py for the interface.

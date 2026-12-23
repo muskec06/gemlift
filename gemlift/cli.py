@@ -3,6 +3,7 @@
 """Command line entry point."""
 
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import NoReturn
 
@@ -20,6 +21,7 @@ from gemlift.model.images import fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
+from gemlift.remote_run import run_on_board
 from gemlift.schema import SchemaError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
@@ -100,6 +102,31 @@ def deploy_command(
     except (SchemaError, ArtifactError, DeployError) as exc:
         _fail(exc)
     typer.echo(f"{remote.user}@{remote.host}: {'deployed and verified' if sent else 'already there, files verified'}")
+
+
+@app.command("run")
+def run_command(
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    image: list[Path] = typer.Option([], help="Image to run on; repeat for more. Default: random input."),
+    host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
+    user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    out: Path = typer.Option(Path("out"), help="Outputs go to a new folder in here."),
+) -> None:
+    """Run a compiled model on the board and say where it ran. Deploys it first if needed."""
+    target = out / f"{folder.resolve().parent.name}-{datetime.now():%Y%m%d-%H%M%S}"
+    try:
+        remote = _remote(read_record(folder)["board"], host, user)
+        record = run_on_board(folder, remote, image, target, sudo)
+    except (SchemaError, ArtifactError, DeployError, OSError) as exc:  # OSError: an unreadable image
+        _fail(exc)
+    nodes = record["node_runs"]
+    typer.echo(f"ran on: {record['ran_on']} ({record['runs']} runs, {record['input']} input, {record['runtime']})")
+    typer.echo(f"node runs: {nodes['accelerator']} accelerator, {nodes['cpu']} cpu")
+    typer.echo(f"outputs: {target}")
+    if record["ran_on"] == "cpu":
+        typer.echo("error: the accelerator was not used", err=True)
+        raise typer.Exit(1)
 
 
 def _remote(board: str, host: str | None, user: str | None) -> Remote:

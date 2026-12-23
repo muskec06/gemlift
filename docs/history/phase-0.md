@@ -72,3 +72,11 @@
 - Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml --random-calibration 2` (after `model fetch`, `vendor fetch`; Docker running)
 - Decision: D-024, D-025, D-026.
 - Open/problem: nano-lite's output is not checked: on random input emulation and CPU return different numbers of detections.
+
+### phase-1/03b-calibration-images — done (this commit)
+- What exists: gemlift/preprocess.py (`load_image`, `normalize`), model/images.py (`fetch_images`, `image_paths`, `digest`), `compare_detections` in worker.py, examples/datasets/coco-calibration.yaml.
+- Next step will use: `load_image` needs numpy and Pillow, so on-board code (standard library only, D-006) cannot import it yet; decide in the step that runs a model on the board.
+- Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml` (after `model fetch`, `vendor fetch`; about 4 minutes).
+- Result (PC emulation, 10 of the 20 calibration images, not accuracy): nano-lite 280 of 280 nodes, 81 of 83 confident CPU boxes also in emulation, 29 of 29 the other way. nano 358 of 367 nodes, lowest output correlation 0.803.
+- Decision: D-027 to D-030.
+- Open/problem: yolox-nano's 0.803 is not explained; 8-bit quantization is a guess. Nothing has run on the board.

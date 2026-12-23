@@ -1,6 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-import os
 from pathlib import Path
 
 import pytest
@@ -8,28 +7,6 @@ import pytest
 from gemlift.deploy import DeployError, Remote, code_archive, deploy
 from gemlift.onboard.artifact import write_record
 from gemlift.onboard.receive import refusal
-
-# Runs the command here, in a home folder of its own, after a login message.
-SSH = """#!/bin/sh
-echo call >> "$SSH_CALLS"
-for last; do :; done
-echo Welcome
-HOME="$BOARD_HOME" exec sh -c "$last"
-"""
-
-
-@pytest.fixture
-def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    tools = tmp_path / "bin"
-    tools.mkdir()
-    (tools / "ssh").write_text(SSH)
-    (tools / "ssh").chmod(0o755)
-    folder = tmp_path / "home"
-    folder.mkdir()
-    monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
-    monkeypatch.setenv("BOARD_HOME", str(folder))
-    monkeypatch.setenv("SSH_CALLS", str(tmp_path / "calls"))
-    return folder
 
 
 def artifact(folder: Path, sdk: str = "11.0") -> Path:
@@ -83,4 +60,4 @@ def test_host_cannot_be_an_option(host: str) -> None:
 
 def test_code_archive_is_repeatable() -> None:
     assert code_archive("t3-gem-o1") == code_archive("t3-gem-o1")
-    assert b"backend_runtime.py" in code_archive("t3-gem-o1")
+    assert b"gemlift/backends/tidl/board_runtime.py" in code_archive("t3-gem-o1")
