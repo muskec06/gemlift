@@ -3,6 +3,16 @@
 Written from the public pages on 2026-12-23. **Nothing here has been sent.**
 Each one needs the owner's approval, and the check on the board named in it.
 
+Ready as patches for [t3gemstone/docs](https://github.com/t3gemstone/docs) at
+commit 986321e, English and Turkish pages:
+
+- [1-usage-python-examples.patch](upstream/1-usage-python-examples.patch):
+  proposals 1, 2, 3 and 5. Both programs run on the board's packages in an arm64
+  emulation with the accelerated part taken out; with it they need a board.
+- [2-installation-check.patch](upstream/2-installation-check.patch): proposal 4.
+  The expected output is put together from the firmware's file names and the
+  state names of Linux, not seen on a board: **do not send before a board run confirms it.**
+
 | # | Page | Proposal | Before sending |
 | --- | --- | --- | --- |
 | 1 | [Model usage](https://docs.t3gemstone.org/en/boards/o1/ai/usage), "Integrating into Your Existing Python Code" | Pass the compiled model's folder to the delegate | Run old and new example on the board |

@@ -1,0 +1,121 @@
+diff --git a/en/boards/o1/ai/usage.mdx b/en/boards/o1/ai/usage.mdx
+index 8cd1d5b..a32efa1 100644
+--- a/en/boards/o1/ai/usage.mdx
++++ b/en/boards/o1/ai/usage.mdx
+@@ -4,6 +4,7 @@ description: 'Preparing Image Processing Applications'
+ ---
+ 
+ import SnippetAIUsageE1 from '/snippets/ai/usage-e1.mdx';
++import SnippetAIUsageE2 from '/snippets/ai/usage-e2.mdx';
+ 
+ This section will provide information on how to use image processing models that you have prepared with
+ your own dataset or acquired as pre-trained models.
+@@ -222,3 +223,10 @@ Before starting image processing steps, ensure that you are logged in as `root`
+ </Warning>
+ 
+ <SnippetAIUsageE1 />
++
++The library ends the program if `artifacts_folder` is missing. The compiled files must come from the same Edge AI
++version as the packages on the board; `echo $EDGEAI_SDK_VERSION` shows it.
++
++The same with ONNX Runtime:
++
++<SnippetAIUsageE2 />
+diff --git a/snippets/ai/usage-e1.mdx b/snippets/ai/usage-e1.mdx
+index f73db2f..5a5f042 100644
+--- a/snippets/ai/usage-e1.mdx
++++ b/snippets/ai/usage-e1.mdx
+@@ -2,28 +2,28 @@
+ #!/usr/bin/python3
+ 
+ import numpy as np
+-from tflite_runtime.interpreter import Interpreter
+-from tflite_runtime.interpreter import load_delegate
++from tflite_runtime.interpreter import Interpreter, load_delegate
+ 
+-# 1. Edge AI delegate kütüphanesini yükle
+-try:
+-    edgetpu_delegate = load_delegate('/usr/lib/libtidl_tfl_delegate.so')
+-    delegates_list = [edgetpu_delegate]
+-    print("Edge TPU bulundu ve yüklendi.")
+-except (ValueError, OSError):
+-    delegates_list = [] # TPU bulunamazsa, normal CPU'da çalıştır
+-    print("Edge TPU bulunamadı, CPU kullanılacak.")
++MODEL = "/opt/model_zoo/TFL-CL-0000-mobileNetV1-mlperf"
+ 
+-# 2. Modeli yükle ve Interpreter'ı başlatırken delegate'i kullan
+-interpreter = Interpreter(
+-    model_path="modelinizin_adi.tflite",
+-    experimental_delegates=delegates_list
++# 1. Load the TIDL delegate with the folder that holds the compiled files of the model.
++#    There is no fallback here on purpose: an error is better than a slow run on the CPU.
++delegate = load_delegate(
++    "/usr/lib/libtidl_tfl_delegate.so",
++    {"tidl_tools_path": "", "artifacts_folder": f"{MODEL}/artifacts"},
+ )
+ 
+-# 3. Kalan standart TFLite adımları...
++# 2. Load the model with the delegate
++interpreter = Interpreter(
++    model_path=f"{MODEL}/model/mobilenet_v1_1.0_224.tflite",
++    experimental_delegates=[delegate],
++)
+ interpreter.allocate_tensors()
+-input_details = interpreter.get_input_details()
+-output_details = interpreter.get_output_details()
+ 
+-# ... (Giriş verisini ayarla, modeli çalıştır, vb.)
++# 3. Run it, here on an empty image
++image = interpreter.get_input_details()[0]
++interpreter.set_tensor(image["index"], np.zeros(image["shape"], image["dtype"]))
++interpreter.invoke()
++result = interpreter.get_tensor(interpreter.get_output_details()[0]["index"])
++print(result.shape)
+ ```
+diff --git a/snippets/ai/usage-e2.mdx b/snippets/ai/usage-e2.mdx
+new file mode 100644
+index 0000000..94f4ca0
+--- /dev/null
++++ b/snippets/ai/usage-e2.mdx
+@@ -0,0 +1,18 @@
++```python Python lines
++#!/usr/bin/python3
++
++import numpy as np
++import onnxruntime
++
++MODEL = "/opt/model_zoo/ONR-OD-8200-yolox-nano-lite-mmdet-coco-416x416"
++
++session = onnxruntime.InferenceSession(
++    f"{MODEL}/model/yolox_nano_lite_416x416_20220214_model.onnx",
++    providers=["TIDLExecutionProvider", "CPUExecutionProvider"],
++    provider_options=[{"tidl_tools_path": "", "artifacts_folder": f"{MODEL}/artifacts"}, {}],
++)
++
++image = session.get_inputs()[0]
++boxes, labels = session.run(None, {image.name: np.zeros(image.shape, dtype=np.uint8)})
++print(boxes.shape, labels.shape)
++```
+diff --git a/tr/boards/o1/ai/usage.mdx b/tr/boards/o1/ai/usage.mdx
+index 37c7bf3..4d610f4 100644
+--- a/tr/boards/o1/ai/usage.mdx
++++ b/tr/boards/o1/ai/usage.mdx
+@@ -4,6 +4,7 @@ description: 'Görüntü İşleme Uygulaması Hazırlama'
+ ---
+ 
+ import SnippetAIUsageE1 from '/snippets/ai/usage-e1.mdx';
++import SnippetAIUsageE2 from '/snippets/ai/usage-e2.mdx';
+ 
+ Bu bölümde, kendi veri setinizle veya hazır olarak edindiğiniz görüntü işleme modellerini nasıl
+ kullanacağınız hakkında bilgi verilecektir.
+@@ -224,3 +225,10 @@ kütüphane dosyasını (.so, .dll vb.) yüklemeniz gerekmektedir.
+ 
+ <SnippetAIUsageE1 />
+ 
++`artifacts_folder` verilmezse kütüphane programı sonlandırır. Derlenmiş dosyalar, karttaki paketlerle aynı Edge AI
++sürümüne ait olmalıdır; sürümü `echo $EDGEAI_SDK_VERSION` gösterir.
++
++Aynı işlem ONNX Runtime ile:
++
++<SnippetAIUsageE2 />
++

@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -77,6 +77,13 @@ Rules: CLAUDE.md → "Session routine".
 
 ## Handoff notes (last 3)
 
+### phase-0/04 emulated board test, phase-5/02 patches — done (this commit)
+- What exists: scripts/board-image-test.sh (image in scripts/board-image/); docs/upstream/*.patch against t3gemstone/docs 986321e, nothing sent.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `bash scripts/board-image-test.sh` (first run 10 to 20 minutes); expect `board-image-test: OK`.
+- Decision: D-051.
+- Open/problem: owner approval for patch 1; patch 2 waits for a board run.
+
 ### phase-0/04 follow-up, phase-6/02 profile — awaiting board (this commit)
 - What exists: gemlift/onboard/reference.py (`stage`): the board test also runs the compiled model of the image; failed runs put their log into summary.json (`failures`); boards/beagley-ai/profile.yaml.
 - Checked with T3's real arm64 packages under QEMU, up to the hardware: docs/ecosystem.md, "Board packages".
@@ -93,13 +100,6 @@ Rules: CLAUDE.md → "Session routine".
 - Board: docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
 - Decision: D-044 to D-046. `compile` warns under 0.95 correlation; a stopped gemlift now stops its container.
 - Open/problem: owner decisions open: upstream proposals, second board, camera version of the application.
-
-### phase-4/01-detect-app, 02-deb-builder, 03-install-test — done (this commit)
-- What exists: gemlift/apps/detect.py, gemlift/boxes.py (moved out of accuracy.py), gemlift/package.py (`build`), CLI `package`, `slow` test in ubuntu:22.04; board-test also runs models of installed gemlift packages.
-- Next step will use: `/usr/bin/gemlift-<name> <images> --draw --out <folder>`.
-- Run: `uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --version 1.0.0 --maintainer "Name <mail>"`
-- Decision: D-041 to D-043.
-- Open/problem: the clean install found two faults with Ubuntu's Pillow 9.0.1, both fixed. preprocess.py changed, so artifacts get a new key: compile again.
 
 ## Tried and rejected
 - Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.
