@@ -11,8 +11,9 @@ versions, a check before compile, proof that the accelerator was used, and
 packages that install cleanly.
 
 Why: the official SDK covers the OS image (Yocto kernel and bootloader,
-Debos Ubuntu rootfs, apt repository) but its documentation does not cover
-model compilation for the accelerator. The first Edge AI challenge repository
+Debos Ubuntu rootfs, apt repository) and its documentation covers training and
+compiling with ModelMaker, but not compiling your own ONNX model against the
+board's exact version. The first Edge AI challenge repository
 listed the same pain points: compiled artifacts tied to one SDK version,
 system-wide apt installs, accelerator access as root.
 
@@ -47,10 +48,16 @@ manifest ─> fetch+verify ─> support report ─> compile (PC, container) ─>
 artifacts ─> deploy (SSH) ─> run on board ─> measure ─> summary ─> package (.deb)
 ```
 
-Facts to confirm on the board in phase 0 (source: challenge-01 README,
-December 2026): Ubuntu 22.04.5, Python 3.10, Edge AI SDK 11.0; its sample
-(YOLOX-nano-lite) ran at about 10.4 ms per image on the accelerator with
-mAP@0.5 0.3749 on 67 images. This is the first regression baseline.
+Facts (docs/ecosystem.md, 2026-12-23; "documented" = stated by the T3 docs or
+challenge-01 README, not yet measured by us, the board run in phase 0 decides):
+
+- Ubuntu 22.04.5, image Minimal v2026.1: documented.
+- Edge AI package 11.0 (`SDK: 11_00_00`): documented.
+- Python 3.10: the challenge states 3.10+; confirm on the board.
+- Accelerator access needs root: documented.
+- YOLOX-nano-lite about 10.4 ms per image on the accelerator, mAP@0.5 0.3749
+  on 67 images (2026-11-17): documented; first regression baseline. The
+  67-image set of that trial is not identified in the README; confirm before phase 3.
 
 ## 5. Modules
 
@@ -73,7 +80,7 @@ files of the next phase from this list. Every gate needs a green board run.
 | Phase | Name | Steps |
 | --- | --- | --- |
 | 0 | Foundation | ecosystem survey; board profile; model manifest; board test loop + doctor; gate (first board run) |
-| 1 | Compile | vendor tool pinning and container; operator support report; compile sample model; artifact layout + cache; gate |
+| 1 | Compile | vendor tool pinning (edgeai-tidl-tools 11_00_06_00, not TIDLRunner: D-012) and container; operator support report; compile sample model; artifact layout + cache; gate |
 | 2 | Deploy and run | SSH deploy; on-board runner; accelerator-use proof; non-root run or documented reason; gate (sample runs on the accelerator) |
 | 3 | Measure | latency and resource measurement; accuracy against a labelled set; baseline compare and regression exit code; gate (baseline reproduced within tolerance) |
 | 4 | Package | .deb layout for model + application; isolated Python environment; install test on a clean image; gate |
