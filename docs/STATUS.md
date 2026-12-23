@@ -75,4 +75,4 @@ Rules: CLAUDE.md → "Session routine".
 - Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.
 
 ## Tried and rejected
-- (none)
+- YOLOX-nano in 16 bit with 20 images, to explain its 0.803 correlation: not finished after 17 minutes, stopped. Try 5 images first.
