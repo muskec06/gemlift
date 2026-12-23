@@ -3,7 +3,7 @@
 Edge AI workflow for the **T3 Gemstone O1** board: compile a model on your PC,
 deploy it, measure it on the board and package it — one command per stage.
 
-> Status: early development (phase 0). Nothing here is board verified yet.
+> Status: early development (phases 0 and 1). Nothing here is board verified yet.
 > Progress: [docs/STATUS.md](docs/STATUS.md)
 
 ## What it will do
@@ -11,7 +11,7 @@ deploy it, measure it on the board and package it — one command per stage.
 | Stage | Command (planned) | What you get |
 | --- | --- | --- |
 | Check | `gemlift model check`, `fetch`, `support` (available) | manifest validated, model verified, operators that may stay on the CPU listed before compile |
-| Compile | `gemlift compile` | accelerator artifacts built in a pinned vendor container |
+| Compile | `gemlift vendor fetch`, `compile` (available, random calibration only) | accelerator artifacts built in a pinned vendor container |
 | Deploy | `gemlift deploy` | model and runner on the board over SSH |
 | Measure | `gemlift measure` | latency and accuracy, with proof the accelerator was used |
 | Package | `gemlift package` | a .deb with model and application |

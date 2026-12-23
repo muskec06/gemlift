@@ -14,11 +14,9 @@ from gemlift.schema import SchemaError, Strict, load_yaml
 NAME_PATTERN = r"^[a-z0-9]+([._-][a-z0-9]+)*$"
 
 
-class Source(Strict):
+class RemoteFile(Strict):
     url: str
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    license: str = Field(min_length=1)
-    """SPDX id of the model file's license, or a short name if it has none."""
 
     @field_validator("url")
     @classmethod
@@ -26,13 +24,33 @@ class Source(Strict):
         parts = urlparse(value)
         if parts.scheme not in ("https", "file") or (parts.scheme == "https" and not parts.netloc):
             raise ValueError("must be an https:// or file:// URL")
-        if not _basename(value).endswith(".onnx"):
-            raise ValueError("must point to a .onnx file")
+        if not _basename(value):
+            raise ValueError("must point to a file")
         return value
 
     @property
     def filename(self) -> str:
         return _basename(self.url)
+
+
+class Source(RemoteFile):
+    license: str = Field(min_length=1)
+    """SPDX id of the model file's license, or a short name if it has none."""
+
+    @field_validator("url")
+    @classmethod
+    def _check_onnx(cls, value: str) -> str:
+        if not _basename(value).endswith(".onnx"):
+            raise ValueError("must point to a .onnx file")
+        return value
+
+
+class CompileSettings(Strict):
+    """Extra settings for the board's compiler, passed on as they are. Names are the vendor's."""
+
+    options: dict[str, str | int | float] = Field(default_factory=dict[str, str | int | float])
+    files: dict[str, RemoteFile] = Field(default_factory=dict[str, RemoteFile])
+    """Option name -> a file the option points to."""
 
 
 class ModelInput(Strict):
@@ -70,9 +88,19 @@ class ModelManifest(Strict):
     input: ModelInput
     preprocessing: Preprocessing
     target: Target
+    compile: CompileSettings = CompileSettings()
     calibration_set: str | None = None
     test_set: str | None = None
     """Both paths are relative to the manifest's folder."""
+
+    @model_validator(mode="after")
+    def _distinct(self) -> "ModelManifest":
+        names = [self.source.filename, *(file.filename for file in self.compile.files.values())]
+        if len(set(names)) < len(names):
+            raise ValueError("source and compile.files must have different file names")
+        if both := sorted(set(self.compile.options) & set(self.compile.files)):
+            raise ValueError(f"in both compile.options and compile.files: {', '.join(both)}")
+        return self
 
 
 def load_manifest(path: Path) -> ModelManifest:

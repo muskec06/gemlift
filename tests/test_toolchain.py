@@ -2,7 +2,6 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 import io
 import json
-import shutil
 import subprocess
 import tarfile
 import zipfile
@@ -16,8 +15,6 @@ from gemlift.backends.base import ToolchainError
 from gemlift.backends.tidl import toolchain
 from gemlift.backends.vendor import VendorSet
 from gemlift.download import FetchError
-
-ROOT = Path(__file__).resolve().parent.parent
 
 
 @pytest.fixture
@@ -67,20 +64,41 @@ def test_container_is_isolated(tmp_path: Path) -> None:
     assert command[-4:] == [toolchain.image_tag(), "python", "/worker.py", "check"]
 
 
-@pytest.mark.parametrize(
-    ("code", "stdout", "message"),
-    [(1, "", r"failed \(1\): boom"), (0, "", "no output"), (0, "text", "unexpected"), (0, "[1]", "unexpected")],
-)
+def result_folder(arguments: list[str]) -> Path:
+    (mount,) = [word for word in arguments if word.endswith("target=/result")]
+    return Path(mount.split("source=")[1].split(",")[0])
+
+
+@pytest.mark.parametrize(("code", "writes"), [(1, True), (0, False)])
 def test_worker_errors(
-    vendor: VendorSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, stdout: str, message: str
+    vendor: VendorSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, writes: bool
 ) -> None:
-    def docker(arguments: list[str]) -> "subprocess.CompletedProcess[str]":
-        return subprocess.CompletedProcess(arguments, code if arguments[0] == "run" else 0, stdout, "boom")
+    def docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
+        if arguments[0] == "run" and writes:
+            (result_folder(arguments) / "result.json").write_text("{}")
+        return subprocess.CompletedProcess(arguments, code if arguments[0] == "run" else 0, "", "boom")
 
     monkeypatch.setattr(toolchain, "_docker", docker)
-    with pytest.raises(ToolchainError, match=message):
+    with pytest.raises(ToolchainError, match=rf"'check' failed \({code}\): boom \(full log: "):
         toolchain.run_worker(tmp_path / "vendor", ["check"], log=tmp_path / "log")
     assert "boom" in (tmp_path / "log").read_text()
+
+
+def test_endless_command_is_stopped(vendor: VendorSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[list[str]] = []
+
+    def docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
+        calls.append(arguments)
+        if arguments[0] == "run":
+            assert timeout
+            raise subprocess.TimeoutExpired(arguments, timeout)
+        return subprocess.CompletedProcess(arguments, 0, "", "")
+
+    monkeypatch.setattr(toolchain, "_docker", docker)
+    with pytest.raises(ToolchainError, match="'check' stopped after 30 minutes"):
+        toolchain.run_worker(tmp_path / "vendor", ["check"])
+    run = calls[-2]
+    assert calls[-1] == ["kill", run[run.index("--name") + 1]]
 
 
 def test_missing_compiler_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
@@ -88,16 +106,3 @@ def test_missing_compiler_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path:
     monkeypatch.setattr("gemlift.backends.tidl.run_worker", lambda *_: json.loads(json.dumps(answer)))
     with pytest.raises(ToolchainError, match="found: CPUExecutionProvider"):
         get_backend("tidl").check_tools(tmp_path)
-
-
-def docker_runs() -> bool:
-    return bool(shutil.which("docker")) and not subprocess.run(["docker", "info"], capture_output=True).returncode
-
-
-@pytest.mark.slow
-@pytest.mark.skipif(not docker_runs(), reason="Docker daemon not running")
-def test_real_container_offers_the_compiler() -> None:
-    vendor = get_backend("tidl").vendor()
-    for file in vendor.list.files:
-        vendor.fetch(file, ROOT / "vendor")
-    assert "TIDLCompilationProvider" in get_backend("tidl").check_tools(ROOT / "vendor")

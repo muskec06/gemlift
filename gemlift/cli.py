@@ -9,8 +9,9 @@ from typing import NoReturn
 import typer
 
 from gemlift import __version__
-from gemlift.backends import Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
+from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.board import BoardProfile, list_profiles, load_profile
+from gemlift.compile import Compiled, compile_manifest
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import GraphError, input_problems, read_graph
@@ -54,6 +55,40 @@ def doctor(
     """Report what this machine has against a board profile. Exit code 1 if something fails."""
     args = [*(["--board", board] if board else []), *(["--json"] if as_json else [])]
     raise typer.Exit(onboard_doctor.main(args))
+
+
+@app.command("compile")
+def compile_command(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
+    random_calibration: int = typer.Option(
+        ..., min=1, help="Calibrate with this many random inputs. Good for trying out and timing, not for accuracy."
+    ),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models."),
+    vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
+    artifacts_dir: Path = typer.Option(Path("artifacts"), help="Output folder."),
+) -> None:
+    """Compile the model for its board's accelerator. Needs Docker."""
+    try:
+        done = compile_manifest(load_manifest(manifest), random_calibration, models_dir, vendor_dir, artifacts_dir)
+    except (SchemaError, FetchError, ToolchainError) as exc:
+        _fail(exc)
+    typer.echo(_compile_text(done))
+
+
+def _compile_text(done: Compiled) -> str:
+    result = CompileResult.model_validate(done.record["result"])
+    on_cpu = result.nodes - result.offloaded
+    lines = [
+        f"{done.folder}: {'already compiled, files verified' if done.reused else 'compiled'}",
+        f"{result.offloaded} of {result.nodes} nodes for the accelerator, {on_cpu} on the CPU "
+        f"(subgraphs: {result.subgraphs})",
+    ]
+    lines += [f"  cpu  {node.op} {node.name}: {node.reason}" for node in result.cpu_nodes]
+    for output in result.emulation:
+        value = "different shape" if not output.same_shape else f"correlation {output.correlation}"
+        lines.append(f"emulation on this PC, output '{output.name}' against CPU: {value}")
+    lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
+    return "\n".join(lines)
 
 
 @board_app.command("list")
@@ -120,10 +155,11 @@ def model_fetch(
 ) -> None:
     """Download the model and verify its SHA256."""
     try:
-        result = fetch_model(load_manifest(manifest), models_dir)
+        results = fetch_model(load_manifest(manifest), models_dir)
     except (SchemaError, FetchError) as exc:
         _fail(exc)
-    typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
+    for result in results:
+        typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
 
 
 @model_app.command("support")

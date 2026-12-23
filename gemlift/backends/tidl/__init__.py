@@ -5,6 +5,7 @@
 from pathlib import Path
 
 from gemlift.backends.base import ToolchainError
+from gemlift.backends.tidl.compiler import compile_key, compile_model
 from gemlift.backends.tidl.support import support_report
 from gemlift.backends.tidl.toolchain import run_worker, vendor_set
 from gemlift.backends.vendor import VendorSet
@@ -16,6 +17,8 @@ COMPILER = "TIDLCompilationProvider"
 
 class TidlBackend:
     support_report = staticmethod(support_report)
+    compile_key = staticmethod(compile_key)
+    compile = staticmethod(compile_model)
 
     def vendor(self) -> VendorSet:
         return vendor_set()

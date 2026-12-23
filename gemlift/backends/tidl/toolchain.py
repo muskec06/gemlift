@@ -12,6 +12,7 @@ import os
 import shutil
 import subprocess
 import tarfile
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,10 @@ CONTEXT = HERE / "container"
 WORKER = HERE / "worker.py"
 TOOLS = "/vendor/tidl_tools"
 STAMP = "unpacked.json"
+TIMEOUT_S = 30 * 60
+"""The compiler can loop forever on a graph it cannot handle."""
+SHM_SIZE = "2g"
+"""The compiler dies with a bus error on Docker's default of 64 MB."""
 
 
 def vendor_set() -> VendorSet:
@@ -66,7 +71,8 @@ def unpack(vendor: VendorSet, vendor_dir: Path) -> Path:
 
 def docker_command(unpacked: Path, mounts: dict[str, tuple[Path, bool]], arguments: list[str]) -> list[str]:
     """`mounts`: container path -> (host path, writable)."""
-    command = ["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}"]
+    command = ["docker", "run", "--rm", "--network", "none", "--shm-size", SHM_SIZE]
+    command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     every = {"/vendor": (unpacked, False), "/worker.py": (WORKER, False), **mounts}
     for inside, (outside, writable) in every.items():
         mount = f"type=bind,source={outside.resolve()},target={inside}"
@@ -93,29 +99,33 @@ def ensure_image() -> None:
 def run_worker(
     vendor_dir: Path, arguments: list[str], mounts: dict[str, tuple[Path, bool]] | None = None, log: Path | None = None
 ) -> dict[str, Any]:
-    """Run worker.py in the container and return the JSON object on its last output line.
-
-    The vendor libraries print a lot; `log` receives everything.
-    """
+    """Run worker.py in the container and return its result. `log` receives everything the tools print."""
     unpacked = unpack(vendor_set(), vendor_dir)
     ensure_image()
-    result = _docker(docker_command(unpacked, mounts or {}, arguments)[1:])
+    with tempfile.TemporaryDirectory(prefix="gemlift-") as folder:
+        every = {**(mounts or {}), "/result": (Path(folder), True)}
+        command = docker_command(unpacked, every, arguments)[1:]
+        name = Path(folder).name
+        try:
+            result = _docker([command[0], "--name", name, *command[1:]], TIMEOUT_S)
+        except subprocess.TimeoutExpired as exc:
+            _docker(["kill", name])  # ending the client leaves the container running
+            raise ToolchainError(f"container command '{arguments[0]}' stopped after {TIMEOUT_S // 60} minutes") from exc
+        output = Path(folder) / "result.json"
+        answer: dict[str, Any] | None = json.loads(output.read_text(encoding="utf-8")) if output.is_file() else None
     if log is not None:
         log.write_text(result.stdout + result.stderr, encoding="utf-8")
-    if result.returncode != 0:
-        raise ToolchainError(f"container command failed ({result.returncode}): {_tail(result.stderr or result.stdout)}")
-    try:
-        answer = json.loads(result.stdout.splitlines()[-1])
-    except (IndexError, ValueError) as exc:
-        raise ToolchainError(f"unexpected container output: {_tail(result.stdout)}") from exc
-    if not isinstance(answer, dict):
-        raise ToolchainError(f"unexpected container output: {_tail(result.stdout)}")
-    return answer  # pyright: ignore[reportUnknownVariableType]
+    if result.returncode != 0 or answer is None:
+        detail = f"{_tail(result.stderr or result.stdout)}" + (f" (full log: {log})" if log else "")
+        raise ToolchainError(f"container command '{arguments[0]}' failed ({result.returncode}): {detail}")
+    return answer
 
 
-def _docker(arguments: list[str]) -> "subprocess.CompletedProcess[str]":
+def _docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
     try:
-        return subprocess.run(["docker", *arguments], capture_output=True, text=True, errors="replace", check=False)
+        return subprocess.run(
+            ["docker", *arguments], capture_output=True, text=True, errors="replace", check=False, timeout=timeout
+        )
     except FileNotFoundError as exc:
         raise ToolchainError("docker not found; install Docker to compile models") from exc
 

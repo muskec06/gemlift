@@ -28,3 +28,6 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-021 | 2026-12-23 | 1/01a | Two example models: YOLOX-nano (Apache-2.0) and TI's YOLOX-nano-lite; the lite model is the sample for compile and baseline | Its SHA256 could be recorded after all |
 | D-022 | 2026-12-23 | 1/01a | Vendor hashes live in vendor.sha256 next to vendor.yaml; recorded once, never overwritten by a command | A changed vendor file must be noticed |
 | D-023 | 2026-12-23 | 1/01b | Container base is python:3.10-slim-bookworm by digest with hash-pinned packages, not Ubuntu 22.04 | No apt step, so the image is reproducible; the vendor files load in it, verified with `vendor check` |
+| D-024 | 2026-12-23 | 1/03a | Artifacts are identified by a key over all inputs (model, manifest, vendor hashes, image, options), not by output bytes | The vendor's net.bin contains leftover memory addresses and differs between equal runs |
+| D-025 | 2026-12-23 | 1/03a | Manifest gets an optional `compile` section: vendor options passed on as they are, plus files with SHA256 | YOLOX-nano-lite needs TI's detection settings; core code stays free of TIDL names |
+| D-026 | 2026-12-23 | 1/03a | Container commands stop after 30 minutes and get 2 GB of shared memory | The compiler loops forever on nano-lite without D-025 and dies on Docker's 64 MB default |

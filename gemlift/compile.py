@@ -1,0 +1,84 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+"""Compile a manifest's model into artifacts/<name>/<key>/."""
+
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from gemlift import __version__
+from gemlift.backends import Backend, CompileRequest, get_backend
+from gemlift.board import load_profile
+from gemlift.model import ModelManifest
+from gemlift.model.fetch import fetched_file, fetched_model
+from gemlift.onboard.artifact import ArtifactError, make_key, read_record, write_record
+
+
+class Compiled(NamedTuple):
+    folder: Path
+    record: dict[str, Any]
+    reused: bool
+
+
+def compile_manifest(
+    manifest: ModelManifest, random_calibration: int, models_dir: Path, vendor_dir: Path, artifacts_dir: Path
+) -> Compiled:
+    """Reuse a verified artifact made from the same inputs, else compile."""
+    backend: Backend = get_backend(load_profile(manifest.target.board).accelerator.backend)
+    request = CompileRequest(
+        model=fetched_model(manifest, models_dir),
+        input=manifest.input,
+        preprocessing=manifest.preprocessing,
+        random_calibration=random_calibration,
+        options=manifest.compile.options,
+        files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
+    )
+    toolchain = backend.compile_key(request)
+    inputs = {
+        "model_sha256": manifest.source.sha256,
+        "target": manifest.target.model_dump(),
+        "input": manifest.input.model_dump(mode="json"),
+        "preprocessing": manifest.preprocessing.model_dump(mode="json"),
+        "compile_files": {name: file.sha256 for name, file in manifest.compile.files.items()},
+        "calibration": f"random:{random_calibration}",
+        "toolchain": toolchain,
+    }
+    key = make_key(inputs)
+    folder = artifacts_dir / manifest.name / key
+    if folder.exists():
+        try:
+            return Compiled(folder, read_record(folder, manifest.target.board, manifest.target.sdk), reused=True)
+        except ArtifactError:
+            shutil.rmtree(folder)  # damaged: gemlift's own output, rebuilt from the same inputs
+
+    work = folder.with_name(f"{key}.part")
+    shutil.rmtree(work, ignore_errors=True)
+    work.mkdir(parents=True)
+    result = backend.compile(request, work, vendor_dir, folder.with_name(f"{key}.log"))
+    record = {
+        **inputs,
+        "name": manifest.name,
+        "key": key,
+        "board": manifest.target.board,
+        "sdk": manifest.target.sdk,
+        "source": manifest.source.model_dump(),
+        "result": result.model_dump(mode="json"),
+        "gemlift": {"version": __version__, "commit": _commit()},
+    }
+    write_record(work, record)
+    work.rename(folder)
+    return Compiled(folder, read_record(folder), reused=False)
+
+
+def _commit() -> str | None:
+    """Commit of the gemlift checkout, "-modified" when it has local changes; None when installed."""
+    root = Path(__file__).resolve().parent.parent
+    if not (root / ".git").exists():
+        return None
+    command = ["git", "describe", "--always", "--exclude", "*", "--dirty=-modified"]
+    try:
+        done = subprocess.run(command, cwd=root, capture_output=True, text=True, check=False)
+    except FileNotFoundError:
+        return None
+    return done.stdout.strip() or None

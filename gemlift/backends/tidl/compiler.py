@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+"""Compile a model with the TIDL tools and check the result in host emulation."""
+
+import hashlib
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from gemlift.backends.base import CompileRequest, CompileResult, CpuNode, OutputCheck, ToolchainError
+from gemlift.backends.tidl.toolchain import WORKER, image_tag, run_worker, vendor_set
+
+CALIBRATION_ITERATIONS = 10
+COLOR = re.compile(r"\x1b\[[0-9;]*m")
+CPU_ROW = re.compile(r"^\| *(\w+) *\| *(\S+) *\| *(.+?) *\|$", re.MULTILINE)
+RESERVED = {"tidl_tools_path", "artifacts_folder", "advanced_options:calibration_frames"}
+CPU_TABLE = re.compile(r"^\| *Node *\| *Node Name *\| *Reason *\|$", re.MULTILINE)
+
+
+def options(request: CompileRequest) -> dict[str, Any]:
+    """Provider options, names as in the vendor's examples/osrt_python/README.md."""
+    if reserved := sorted(RESERVED & {*request.options, *request.files}):
+        raise ToolchainError(f"compile options set by gemlift itself: {', '.join(reserved)}")
+    return {
+        "tensor_bits": 8,
+        "accuracy_level": 1,
+        "debug_level": 0,
+        "advanced_options:calibration_iterations": CALIBRATION_ITERATIONS,
+        **request.options,
+        **{name: _inside(path) for name, path in request.files.items()},
+        "advanced_options:calibration_frames": request.random_calibration,
+    }
+
+
+def _inside(path: Path) -> str:
+    """Where an extra file is mounted in the container."""
+    return f"/extra/{path.name}"
+
+
+def compile_key(request: CompileRequest) -> dict[str, Any]:
+    vendor = vendor_set()
+    return {
+        "backend": "tidl",
+        "release": vendor.list.release,
+        "vendor": vendor.hashes,
+        "image": image_tag(),
+        "worker": hashlib.sha256(WORKER.read_bytes()).hexdigest(),
+        "options": options(request),
+    }
+
+
+def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Path) -> CompileResult:
+    config = {
+        "input": request.input.model_dump(),
+        "options": options(request),
+        "random_calibration": request.random_calibration,
+        # Per channel, shaped for NCHW.
+        "mean": [[[value]] for value in request.preprocessing.mean],
+        "scale": [[[value]] for value in request.preprocessing.scale],
+    }
+    arguments = json.dumps(config)
+    mounts = {"/model.onnx": (request.model, False), "/out": (out, True)}
+    mounts |= {_inside(path): (path, False) for path in request.files.values()}
+    counts = run_worker(vendor_dir, ["compile", arguments], mounts, log)
+    emulation_log = log.with_suffix(".emulation.log")
+    emulation = run_worker(vendor_dir, ["emulate", arguments], mounts, emulation_log)
+    return CompileResult(
+        **counts,
+        cpu_nodes=cpu_nodes(log.read_text(encoding="utf-8")),
+        emulation=tuple(OutputCheck(**output) for output in emulation["outputs"]),
+    )
+
+
+def cpu_nodes(log: str) -> tuple[CpuNode, ...]:
+    """The compiler's table of nodes it left on the CPU, with its reasons. Empty if there is none."""
+    text = COLOR.sub("", log)
+    header = CPU_TABLE.search(text)
+    if header is None:
+        return ()
+    rows = CPU_ROW.findall(text[header.end() :].partition("=====")[0])
+    return tuple(CpuNode(op=op, name=name, reason=reason) for op, name, reason in rows)

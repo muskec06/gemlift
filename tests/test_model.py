@@ -88,14 +88,14 @@ def test_fetch_then_reuse(tmp_path: Path) -> None:
     target = models / "yolox-nano" / "dummy.onnx"
     assert target.read_bytes() == CONTENT
     (tmp_path / "remote" / "dummy.onnx").unlink()  # a second download would fail
-    assert not fetch_model(load_manifest(manifest), models).downloaded
+    assert not fetch_model(load_manifest(manifest), models)[0].downloaded
 
 
 def test_fetch_replaces_damaged_copy(tmp_path: Path) -> None:
     manifest = load_manifest(write_manifest(tmp_path))
-    target = fetch_model(manifest, tmp_path / "models").path
+    target = fetch_model(manifest, tmp_path / "models")[0].path
     target.write_bytes(b"damaged")
-    assert fetch_model(manifest, tmp_path / "models").downloaded
+    assert fetch_model(manifest, tmp_path / "models")[0].downloaded
     assert target.read_bytes() == CONTENT
 
 
@@ -111,3 +111,26 @@ def test_fetch_missing_source(tmp_path: Path) -> None:
     manifest = load_manifest(write_manifest(tmp_path, source__url=(tmp_path / "gone.onnx").as_uri()))
     with pytest.raises(FetchError, match="cannot fetch"):
         fetch_model(manifest, tmp_path / "models")
+
+
+def test_compile_files_are_fetched_too(tmp_path: Path) -> None:
+    extra = tmp_path / "extra.txt"
+    extra.write_bytes(b"extra")
+    entry = {"url": extra.as_uri(), "sha256": hashlib.sha256(b"extra").hexdigest()}
+    manifest = load_manifest(write_manifest(tmp_path, compile={"files": {"opt": entry}}))
+    results = fetch_model(manifest, tmp_path / "models")
+    assert [result.path.name for result in results] == ["dummy.onnx", "extra.txt"]
+
+
+@pytest.mark.parametrize(
+    ("option", "filename", "problem"),
+    [
+        ("other", "dummy.onnx", "different file names"),
+        ("opt", "a.txt", "in both compile.options and .*: opt"),
+    ],
+)
+def test_ambiguous_compile_settings(tmp_path: Path, option: str, filename: str, problem: str) -> None:
+    entry = {"url": f"https://example.com/{filename}", "sha256": "0" * 64}
+    settings = {"options": {option: 1}, "files": {"opt": entry}}
+    with pytest.raises(SchemaError, match=problem):
+        load_manifest(write_manifest(tmp_path, compile=settings))

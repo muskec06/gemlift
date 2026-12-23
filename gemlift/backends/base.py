@@ -5,10 +5,11 @@
 from collections import Counter
 from enum import Enum
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 from gemlift.backends.vendor import VendorSet
 from gemlift.model.graph import Graph
+from gemlift.model.manifest import ModelInput, Preprocessing
 from gemlift.schema import Strict
 
 
@@ -50,6 +51,40 @@ class SupportReport(Strict):
         return sorted(Counter(node.op for node in self.nodes).items())
 
 
+class CompileRequest(Strict):
+    model: Path
+    input: ModelInput
+    preprocessing: Preprocessing
+    random_calibration: int
+    """Number of random calibration inputs."""
+    options: dict[str, str | int | float]
+    files: dict[str, Path]
+    """From the manifest's compile section; option name -> value or local file."""
+
+
+class CpuNode(Strict):
+    op: str
+    name: str
+    reason: str
+
+
+class OutputCheck(Strict):
+    """One model output: accelerator emulation on the PC against the plain CPU."""
+
+    name: str
+    same_shape: bool
+    correlation: float | None
+
+
+class CompileResult(Strict):
+    nodes: int
+    offloaded: int
+    subgraphs: int
+    cpu_nodes: tuple[CpuNode, ...]
+    """As reported by the compiler; may be shorter than nodes - offloaded."""
+    emulation: tuple[OutputCheck, ...]
+
+
 class ToolchainError(Exception):
     """The vendor tools could not be started or a command in them failed."""
 
@@ -61,4 +96,12 @@ class Backend(Protocol):
 
     def check_tools(self, vendor_dir: Path) -> str:
         """Start the vendor tools once; a one-line description, or ToolchainError."""
+        ...
+
+    def compile_key(self, request: CompileRequest) -> dict[str, Any]:
+        """Everything on the backend's side that changes the output; goes into the artifact's key."""
+        ...
+
+    def compile(self, request: CompileRequest, out: Path, vendor_dir: Path, log: Path) -> CompileResult:
+        """Write the compiled model into the empty folder `out`."""
         ...

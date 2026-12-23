@@ -3,6 +3,8 @@
 # YOLOX-nano-lite from TI's model zoo: the model family of the baseline in
 # docs/PROJECT.md section 4. Whether the baseline used this exact file is not
 # known. Preprocessing as in the zoo's yolox_nano_lite_416x416_20220214_model_config.yaml.
+# The compile section hands the detection post-processing to the accelerator, as
+# the zoo does; without it the 11_00_06_00 compiler never finishes on this model.
 name: yolox-nano-lite
 task: detection
 format: onnx
@@ -23,3 +25,11 @@ preprocessing:
 target:
   board: t3-gem-o1
   sdk: "11.0"
+compile:
+  options:
+    object_detection:meta_arch_type: 6
+    advanced_options:output_feature_16bit_names_list: "1033, 711, 712, 713, 727, 728, 729, 743, 744, 745"
+  files:
+    object_detection:meta_layers_names_list:
+      url: https://software-dl.ti.com/jacinto7/esd/modelzoo/11_02_00/models/vision/detection/coco/edgeai-mmdet/yolox_nano_lite_416x416_20220214_model.prototxt
+      sha256: bd8d5558af8c982da135579cd84851f9d95382aab6f089df7a49edacb846f142

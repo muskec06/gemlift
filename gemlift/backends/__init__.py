@@ -2,12 +2,22 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 """Accelerator backends. Only this package knows a vendor toolchain."""
 
-from gemlift.backends.base import Backend, NodeSupport, Status, SupportReport, ToolchainError
+from gemlift.backends.base import (
+    Backend,
+    CompileRequest,
+    CompileResult,
+    NodeSupport,
+    Status,
+    SupportReport,
+    ToolchainError,
+)
 from gemlift.backends.tidl import TidlBackend
 from gemlift.backends.vendor import VendorSet
 
 __all__ = [
     "Backend",
+    "CompileRequest",
+    "CompileResult",
     "NodeSupport",
     "Status",
     "SupportReport",

@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import hashlib
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+import onnx
+import pytest
+import yaml
+from onnx import TensorProto, helper
+from typer.testing import CliRunner
+
+from gemlift.backends import CompileRequest, ToolchainError, get_backend
+from gemlift.backends.tidl import compiler, worker
+from gemlift.cli import app
+from gemlift.model import fetch_model, load_manifest
+
+runner = CliRunner()
+ROOT = Path(__file__).resolve().parent.parent
+LOG = """noise
+|  Node   |  Node Name  |                       Reason                        |
+-------------------------------------------------------------------------------
+| Slice   | Slice_34    | Non-singular stride are not supported individually  |
+| MaxPool | MaxPool_173 | Kernel size (13x13) with stride (1x1) not supported |
+-------------------------------------------------------------------------------
+\x1b[35;1m============================= [Parsing Completed] ====
+| Total | other | table |
+"""
+
+
+@pytest.fixture
+def manifest(tmp_path: Path) -> Path:
+    """A fetched two-node model: a convolution the accelerator takes and a Softplus it does not."""
+    weights = helper.make_tensor("w", TensorProto.FLOAT, [4, 3, 3, 3], [((i * 7) % 11 - 5) / 10 for i in range(108)])
+    graph = helper.make_graph(
+        [
+            helper.make_node("Conv", ["x", "w"], ["a"], name="conv", kernel_shape=[3, 3], pads=[1, 1, 1, 1]),
+            helper.make_node("Softplus", ["a"], ["y"], name="soft"),
+        ],
+        "small",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 3, 32, 32])],
+        [helper.make_tensor_value_info("y", TensorProto.FLOAT, [1, 4, 32, 32])],
+        [weights],
+    )
+    source = tmp_path / "small.onnx"
+    onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 11)], ir_version=6), str(source))
+    data = yaml.safe_load((ROOT / "examples" / "yolox-nano" / "gemlift.yaml").read_text(encoding="utf-8"))
+    data["name"] = "small"
+    data["source"] |= {"url": source.as_uri(), "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
+    data["input"] = {"name": "x", "shape": [1, 3, 32, 32], "dtype": "float32"}
+    data["preprocessing"]["scale"] = [0.01, 0.01, 0.01]
+    path = tmp_path / "gemlift.yaml"
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    fetch_model(load_manifest(path), tmp_path / "models")
+    return path
+
+
+def compile_cli(manifest: Path, vendor: Path, artifacts: str = "artifacts", count: int = 2) -> tuple[int, str]:
+    folder = manifest.parent
+    options = ["--models-dir", str(folder / "models"), "--artifacts-dir", str(folder / artifacts)]
+    options += ["--vendor-dir", str(vendor), "--random-calibration", str(count)]
+    result = runner.invoke(app, ["compile", str(manifest), *options])
+    return result.exit_code, result.output
+
+
+@pytest.fixture
+def fake_worker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    calls: list[str] = []
+
+    def run(_: Path, arguments: list[str], mounts: dict[str, tuple[Path, bool]], log: Path) -> dict[str, Any]:
+        calls.append(arguments[0])
+        json.loads(arguments[1])
+        log.write_text(LOG)
+        if arguments[0] == "emulate":
+            return {"outputs": [{"name": "y", "same_shape": True, "correlation": 0.99}]}
+        (mounts["/out"][0] / "model.onnx").write_bytes(b"compiled")
+        return {"nodes": 3, "offloaded": 1, "subgraphs": 1}
+
+    monkeypatch.setattr(compiler, "run_worker", run)
+    return calls
+
+
+def test_compile_reuse_and_repair(manifest: Path, fake_worker: list[str]) -> None:
+    code, output = compile_cli(manifest, Path("none"))
+    assert code == 0
+    assert "1 of 3 nodes for the accelerator, 2 on the CPU (subgraphs: 1)" in output
+    assert "cpu  MaxPool MaxPool_173: Kernel size (13x13) with stride (1x1) not supported" in output
+    assert "do not use these artifacts to judge accuracy" in output
+    (record_path,) = manifest.parent.glob("artifacts/small/*/artifact.json")
+    record = json.loads(record_path.read_text())
+    assert (record["board"], record["sdk"], record["calibration"]) == ("t3-gem-o1", "11.0", "random:2")
+
+    assert "already compiled" in compile_cli(manifest, Path("none"))[1]
+    assert fake_worker == ["compile", "emulate"]
+    (record_path.parent / "model.onnx").write_bytes(b"damaged")
+    assert ": compiled" in compile_cli(manifest, Path("none"))[1]
+    assert ": compiled" in compile_cli(manifest, Path("none"), count=3)[1]
+    assert len(list(manifest.parent.glob("artifacts/small/*/artifact.json"))) == 2
+
+
+def test_failed_compile_leaves_no_artifact(manifest: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(*_: Any) -> dict[str, Any]:
+        raise ToolchainError("broken")
+
+    monkeypatch.setattr(compiler, "run_worker", fail)
+    code, output = compile_cli(manifest, Path("none"))
+    assert (code, output) == (1, "error: broken\n")
+    assert not list(manifest.parent.glob("artifacts/small/*/artifact.json"))
+
+
+def request(manifest: Path, **changes: Any) -> CompileRequest:
+    model = load_manifest(manifest)
+    base = {"model": manifest, "input": model.input, "preprocessing": model.preprocessing}
+    return CompileRequest.model_validate({**base, "random_calibration": 4, "options": {}, "files": {}, **changes})
+
+
+def test_options_from_the_manifest(manifest: Path) -> None:
+    result = compiler.options(request(manifest, options={"tensor_bits": 16}, files={"meta": Path("/x/m.prototxt")}))
+    assert (result["tensor_bits"], result["meta"]) == (16, "/extra/m.prototxt")
+    assert result["advanced_options:calibration_frames"] == 4
+    with pytest.raises(ToolchainError, match="set by gemlift itself: artifacts_folder"):
+        compiler.options(request(manifest, options={"artifacts_folder": "/"}))
+
+
+def test_cpu_table_of_any_width() -> None:
+    log = "|   Node   | Node Name |  Reason  |\n----\n| Softplus | soft      | Not here |\n----\n"
+    (node,) = compiler.cpu_nodes(log)
+    assert (node.op, node.name, node.reason) == ("Softplus", "soft", "Not here")
+    assert [node.name for node in compiler.cpu_nodes(LOG)] == ["Slice_34", "MaxPool_173"]
+
+
+def test_no_cpu_table() -> None:
+    assert compiler.cpu_nodes("all fine\n") == ()
+
+
+def test_offload_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "allowedNode.txt").write_text("2\n3\n6\n7\n8\n2\n10\n11\n")
+    (tmp_path / "onnxrtMetaData.txt").write_text("numGraphNodes=9\n0:subGraphName=subgraph_0\n")
+    monkeypatch.setattr(worker, "ARTIFACTS", tmp_path)
+    assert worker._offload() == {"nodes": 9, "offloaded": 5, "subgraphs": 2}
+
+
+def docker_runs() -> bool:
+    return bool(shutil.which("docker")) and not subprocess.run(["docker", "info"], capture_output=True).returncode
+
+
+@pytest.fixture
+def real_vendor() -> Path:
+    if not docker_runs():
+        pytest.skip("Docker daemon not running")
+    vendor = get_backend("tidl").vendor()
+    for file in vendor.list.files:
+        vendor.fetch(file, ROOT / "vendor")
+    return ROOT / "vendor"
+
+
+@pytest.mark.slow
+def test_real_container_offers_the_compiler(real_vendor: Path) -> None:
+    assert "TIDLCompilationProvider" in get_backend("tidl").check_tools(real_vendor)
+
+
+@pytest.mark.slow
+def test_real_compile(manifest: Path, real_vendor: Path) -> None:
+    records: list[dict[str, Any]] = []
+    for artifacts in ("first", "second"):
+        code, output = compile_cli(manifest, real_vendor, artifacts)
+        assert code == 0, output
+        (path,) = manifest.parent.glob(f"{artifacts}/small/*/artifact.json")
+        records.append(json.loads(path.read_text()))
+    result = records[0]["result"]
+    assert (result["nodes"], result["offloaded"], result["cpu_nodes"][0]["name"]) == (2, 1, "soft")
+    assert result["emulation"][0]["correlation"] > 0.99
+    # The vendor's net.bin holds leftover memory addresses, so only the other files repeat byte for byte.
+    first, second = ({n: h for n, h in r["files"].items() if not n.endswith("net.bin")} for r in records)
+    assert first == second
+    assert records[0]["key"] == records[1]["key"]
