@@ -33,3 +33,8 @@
 - Board: once docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push`; expected last line `board-test: OK`, `push: OK` above it.
 - Decision: D-015, D-016.
 - Open/problem: library paths come from docs and team notes, not from our board; `image` will probably be "unknown" (no known source for the version).
+
+### 05a-phase1-steps — done (this commit)
+- What exists: docs/steps/phase-1/ (six step files), 05 split into 05a/05b, interim report.
+- Next step will use: phase-1/02 needs only `load_manifest`/`fetch_model`; order until the board and PC runs arrive: 1/02, 1/01a, 1/04.
+- Run: read docs/steps/phase-1/
