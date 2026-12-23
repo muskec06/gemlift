@@ -81,6 +81,7 @@ Rules: CLAUDE.md → "Session routine".
 - What exists: gemlift/agreement.py (`measure_agreement`), command `agreement`; `compile` warns when no node is on the accelerator.
 - Next step will use: results/ of the first board run; the owner has no board at hand now.
 - Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 81 and 99 of 100.
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-054.
 - Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.
 
