@@ -20,6 +20,9 @@ class TidlBackend:
     compile_key = staticmethod(compile_key)
     compile = staticmethod(compile_model)
 
+    def board_runtime(self) -> Path:
+        return Path(__file__).with_name("board_runtime.py")
+
     def vendor(self) -> VendorSet:
         return vendor_set()
 

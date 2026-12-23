@@ -7,6 +7,7 @@ import pytest
 
 from gemlift.deploy import DeployError, Remote, code_archive, deploy
 from gemlift.onboard.artifact import write_record
+from gemlift.onboard.receive import refusal
 
 # Runs the command here, in a home folder of its own, after a login message.
 SSH = """#!/bin/sh
@@ -31,11 +32,11 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return folder
 
 
-def artifact(folder: Path, board: str = "t3-gem-o1", sdk: str = "11.0") -> Path:
+def artifact(folder: Path, sdk: str = "11.0") -> Path:
     (folder / "tidl").mkdir(parents=True)
     (folder / "model.onnx").write_bytes(b"model")
     (folder / "tidl" / "net.bin").write_bytes(b"net")
-    write_record(folder, {"name": "small", "key": "abc", "board": board, "sdk": sdk})
+    write_record(folder, {"name": "small", "key": "abc", "board": "t3-gem-o1", "sdk": sdk})
     return folder
 
 
@@ -56,14 +57,11 @@ def test_deploy_once_and_repair(tmp_path: Path, board: Path, home: Path) -> None
     assert (target / "model.onnx").read_bytes() == b"model"
 
 
-@pytest.mark.parametrize(
-    ("made_for", "message"),
-    [({"sdk": "11.1"}, "SDK 11.1, the board has 11.0-3"), ({"board": "other"}, "made for other, this machine is t3-")],
-)
-def test_refused_before_upload(tmp_path: Path, board: Path, home: Path, made_for: dict[str, str], message: str) -> None:
-    with pytest.raises(DeployError, match=message):
-        deploy(artifact(tmp_path / "artifact", **made_for), REMOTE, str(board))
+def test_refused_before_upload(tmp_path: Path, board: Path, home: Path) -> None:
+    with pytest.raises(DeployError, match=r"SDK 11\.1, the board has 11\.0-3"):
+        deploy(artifact(tmp_path / "artifact", sdk="11.1"), REMOTE, str(board))
     assert not (home / ".gemlift/artifacts").exists()
+    assert refusal("other", "11.0", board) == "the model was made for other, this machine is t3-gem-o1"
 
 
 def test_a_pc_is_not_a_board(tmp_path: Path, home: Path) -> None:
@@ -84,5 +82,5 @@ def test_host_cannot_be_an_option(host: str) -> None:
 
 
 def test_code_archive_is_repeatable() -> None:
-    assert code_archive() == code_archive()
-    assert b"gemlift/_boards/t3-gem-o1/profile.yaml" in code_archive()
+    assert code_archive("t3-gem-o1") == code_archive("t3-gem-o1")
+    assert b"backend_runtime.py" in code_archive("t3-gem-o1")

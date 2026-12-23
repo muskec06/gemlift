@@ -1,9 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 import hashlib
+import io
 import json
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +18,9 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from gemlift.backends import CompileRequest, ToolchainError, get_backend
-from gemlift.backends.tidl import compiler, worker
+from gemlift.backends.tidl import compiler, toolchain, worker
 from gemlift.cli import app
+from gemlift.deploy import code_archive
 from gemlift.model import fetch_model, load_manifest
 
 runner = CliRunner()
@@ -229,3 +232,20 @@ def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
     record = json.loads(path.read_text())
     assert record["calibration"].startswith("images:10:")
     assert record["result"]["emulation"][0]["correlation"] > 0.99
+
+    # The board's runner on these artifacts, in the same container.
+    lib, out = manifest.parent / "lib", manifest.parent / "out"
+    out.mkdir()
+    with tarfile.open(fileobj=io.BytesIO(code_archive("t3-gem-o1"))) as archive:
+        archive.extractall(lib)
+    unpacked = toolchain.unpack(toolchain.vendor_set(), real_vendor)
+    command = toolchain.docker_command(unpacked, {"/model": (path.parent, False), "/out": (out, True)}, [])
+    command = [*command[:-1], "-m", "gemlift.onboard.run", "/model", "--out", "/out"]
+    at = command.index("PYTHONPATH=/vendor/site")
+    command[at] += ":/lib-board"
+    command[at + 1 : at + 1] = ["--mount", f"type=bind,source={lib},target=/lib-board,readonly"]
+    done = subprocess.run(command, capture_output=True, text=True)
+    assert done.returncode == 0, done.stderr
+    ran = json.loads((out / "run.json").read_text())
+    assert (ran["ran_on"], ran["node_runs"]["accelerator"]) == ("emulation", 1)
+    assert numpy.load(out / "random.0.npy").shape == (1, 4, 32, 32)

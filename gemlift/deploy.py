@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
+from gemlift.backends import get_backend
+from gemlift.board import load_profile
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.profile import PROFILE_NAME, boards_dir
 
@@ -52,9 +54,10 @@ class Remote:
         return result.stdout
 
 
-def code_archive() -> bytes:
-    """gemlift's on-board code and board profiles; the same bytes for the same files."""
+def code_archive(board: str) -> bytes:
+    """gemlift's on-board code, the board's backend runtime and the profiles; the same bytes for the same files."""
     files = {f"gemlift/onboard/{path.name}": path for path in (PACKAGE / "onboard").glob("*.py")}
+    files["backend_runtime.py"] = get_backend(load_profile(board).accelerator.backend).board_runtime()
     files["gemlift/__init__.py"] = PACKAGE / "__init__.py"
     for path in boards_dir().glob(f"*/{PROFILE_NAME}"):
         files[f"gemlift/_boards/{path.parent.name}/{PROFILE_NAME}"] = path
@@ -81,7 +84,7 @@ def remote_folder(record: "dict[str, Any]") -> str:
 def deploy(folder: Path, remote: Remote, root: str = "/") -> bool:
     """Returns False if the board already had the model. `root`: file system root on the board, for tests."""
     record = read_record(folder)
-    code = code_archive()
+    code = code_archive(record["board"])
     lib, target = lib_folder(code), remote_folder(record)
     receive = [target, "--board", record["board"], "--sdk", record["sdk"], "--root", root]
 

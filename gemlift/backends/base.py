@@ -112,6 +112,10 @@ class Backend(Protocol):
         """Start the vendor tools once; a one-line description, or ToolchainError."""
         ...
 
+    def board_runtime(self) -> Path:
+        """The one file of this backend that runs on the board; interface in gemlift/onboard/run.py."""
+        ...
+
     def compile_key(self, request: CompileRequest) -> dict[str, Any]:
         """Everything on the backend's side that changes the output; goes into the artifact's key."""
         ...

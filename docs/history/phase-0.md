@@ -65,3 +65,10 @@
 - Run: `uv run pytest -q tests/test_artifact.py`
 - Decision: 03 split: 03a needs no owner decision, 03b needs calibration images and an image library.
 - Open/problem: tried by hand: the compile needs `--shm-size` (Docker's 64 MB ends in a bus error); YOLOX-nano then compiles in 13 s, 358 of 367 nodes offloaded in 2 subgraphs.
+
+### 1/03a-compile-command — done (427d13e)
+- What exists: gemlift/compile.py (`compile_manifest(...) -> Compiled(folder, record, reused)`), backends/tidl/compiler.py + worker.py, `CompileRequest`/`CompileResult`, manifest `compile` section, CLI `compile --random-calibration N`.
+- Next step will use: `_random_inputs` in worker.py is where image input goes; `calibration_set` in the manifest.
+- Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml --random-calibration 2` (after `model fetch`, `vendor fetch`; Docker running)
+- Decision: D-024, D-025, D-026.
+- Open/problem: nano-lite's output is not checked: on random input emulation and CPU return different numbers of detections.
