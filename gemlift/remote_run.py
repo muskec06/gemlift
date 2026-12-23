@@ -8,6 +8,7 @@ import json
 import shlex
 import tarfile
 import tempfile
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -41,16 +42,17 @@ def run_on_board(
     arguments = [remote_folder(record), "--root", root, *times, *(["--sudo"] if sudo else [])]
     inputs = '--inputs "$work/in"' if images else ""
     script = (
-        'work=$(mktemp -d); trap \'rm -rf "$work"\' EXIT; mkdir "$work/in" "$work/out"; tar -xf - -C "$work/in"; '
+        'work=$(mktemp -d "$PWD/run.XXXXXX"); trap \'rm -rf "$work"\' EXIT; '
+        'mkdir "$work/in" "$work/out"; tar -xf - -C "$work/in"; '
         f"PYTHONPATH={lib} python3 -m gemlift.onboard.launch {shlex.join(arguments)} "
         f'{inputs} --out "$work/out"; '
         f'printf "\\n%s\\n" {shlex.quote(MARKER.decode().strip())}; tar -cf - -C "$work/out" .'
     )
     with tempfile.TemporaryFile() as stream:
         with tarfile.open(fileobj=stream, mode="w") as archive:
-            for index, image in enumerate(images):
-                content = _npy(load_image(str(image), record["input"], record["preprocessing"]))
-                entry = tarfile.TarInfo(f"{index:04d}-{image.stem}.npy")
+            for name, tensor in input_tensors(record, images):
+                content = _npy(tensor)
+                entry = tarfile.TarInfo(name)
                 entry.size = len(content)
                 archive.addfile(entry, io.BytesIO(content))
         stream.seek(0)
@@ -65,6 +67,12 @@ def run_on_board(
                 (out / Path(member.name).name).write_bytes(source.read())  # plain files only, never outside `out`
     answer: dict[str, Any] = json.loads((out / RECORD).read_text(encoding="utf-8"))
     return answer
+
+
+def input_tensors(record: "dict[str, Any]", images: "list[Path]") -> "Iterator[tuple[str, Any]]":
+    """File name and preprocessed tensor per image; names sort in the order of `images`."""
+    for index, image in enumerate(images):
+        yield f"{index:04d}-{image.stem}.npy", load_image(str(image), record["input"], record["preprocessing"])
 
 
 def _npy(tensor: Any) -> bytes:

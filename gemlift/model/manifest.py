@@ -53,6 +53,15 @@ class CompileSettings(Strict):
     """Option name -> a file the option points to."""
 
 
+class DetectionOutput(Strict):
+    """How to read the outputs of a detection model."""
+
+    format: Literal["boxes_labels"]
+    """Two outputs: boxes [n, x1 y1 x2 y2 score] in input pixels and labels [n]."""
+    nms_iou: float = Field(gt=0, le=1)
+    """Boxes of one class that overlap more than this count as one."""
+
+
 class ModelInput(Strict):
     name: str = Field(min_length=1)
     shape: tuple[PositiveInt, ...] = Field(min_length=1)
@@ -89,6 +98,7 @@ class ModelManifest(Strict):
     preprocessing: Preprocessing
     target: Target
     compile: CompileSettings = CompileSettings()
+    detection: DetectionOutput | None = None
     calibration_set: str | None = None
     test_set: str | None = None
     """Folder of images, or a YAML list of images to download. Relative to the manifest's folder."""
@@ -98,9 +108,11 @@ class ModelManifest(Strict):
         names = [self.source.filename, *(file.filename for file in self.compile.files.values())]
         if len(set(names)) < len(names):
             raise ValueError("source and compile.files must have different file names")
+        if self.detection and self.task != "detection":
+            raise ValueError("detection: only for models with task: detection")
         shape = self.input.shape
-        if self.calibration_set and (len(shape) != 4 or shape[0] != 1 or shape[1] not in (1, 3)):
-            raise ValueError("image calibration needs input.shape [1, 1 or 3, height, width]")
+        if (self.calibration_set or self.test_set) and (len(shape) != 4 or shape[0] != 1 or shape[1] not in (1, 3)):
+            raise ValueError("calibration_set and test_set need input.shape [1, 1 or 3, height, width]")
         if both := sorted(set(self.compile.options) & set(self.compile.files)):
             raise ValueError(f"in both compile.options and compile.files: {', '.join(both)}")
         return self

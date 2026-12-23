@@ -3,6 +3,7 @@
 """TIDL backend: Texas Instruments edgeai-tidl-tools."""
 
 from pathlib import Path
+from typing import Literal
 
 from gemlift.backends.base import ToolchainError
 from gemlift.backends.tidl.compiler import compile_key, compile_model
@@ -22,6 +23,20 @@ class TidlBackend:
 
     def board_runtime(self) -> Path:
         return Path(__file__).with_name("board_runtime.py")
+
+    def predict(
+        self,
+        folder: Path,
+        input_name: str,
+        place: Literal["cpu", "emulation"],
+        inputs: Path,
+        out: Path,
+        vendor_dir: Path,
+    ) -> str:
+        mounts = {"/model": (folder, False), "/inputs": (inputs, False), "/outputs": (out, True)}
+        script = Path(__file__).with_name("predict.py")
+        answer = run_worker(vendor_dir, [place, input_name], mounts, out / "log.txt", script)
+        return str(answer["runtime"])
 
     def vendor(self) -> VendorSet:
         return vendor_set()

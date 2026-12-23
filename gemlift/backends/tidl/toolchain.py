@@ -70,13 +70,15 @@ def unpack(vendor: VendorSet, vendor_dir: Path) -> Path:
     return target
 
 
-def docker_command(unpacked: Path, mounts: dict[str, tuple[Path, bool]], arguments: list[str]) -> list[str]:
-    """`mounts`: container path -> (host path, writable)."""
+def docker_command(
+    unpacked: Path, mounts: dict[str, tuple[Path, bool]], arguments: list[str], script: Path = WORKER
+) -> list[str]:
+    """`mounts`: container path -> (host path, writable). `script` runs as /worker.py."""
     command = ["docker", "run", "--rm", "--network", "none", "--shm-size", SHM_SIZE]
     command += ["--user", f"{os.getuid()}:{os.getgid()}"]
     every = {
         "/vendor": (unpacked, False),
-        "/worker.py": (WORKER, False),
+        "/worker.py": (script, False),
         "/preprocess.py": (PREPROCESS, False),
         **mounts,
     }
@@ -103,14 +105,21 @@ def ensure_image() -> None:
 
 
 def run_worker(
-    vendor_dir: Path, arguments: list[str], mounts: dict[str, tuple[Path, bool]] | None = None, log: Path | None = None
+    vendor_dir: Path,
+    arguments: list[str],
+    mounts: dict[str, tuple[Path, bool]] | None = None,
+    log: Path | None = None,
+    script: Path = WORKER,
 ) -> dict[str, Any]:
-    """Run worker.py in the container and return its result. `log` receives everything the tools print."""
+    """Run worker.py, or another script, in the container and return its result.
+
+    `log` receives everything the tools print.
+    """
     unpacked = unpack(vendor_set(), vendor_dir)
     ensure_image()
     with tempfile.TemporaryDirectory(prefix="gemlift-") as folder:
         every = {**(mounts or {}), "/result": (Path(folder), True)}
-        command = docker_command(unpacked, every, arguments)[1:]
+        command = docker_command(unpacked, every, arguments, script)[1:]
         name = Path(folder).name
         try:
             result = _docker([command[0], "--name", name, *command[1:]], TIMEOUT_S)

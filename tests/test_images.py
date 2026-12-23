@@ -9,10 +9,10 @@ import pytest
 from PIL import Image
 
 from gemlift.download import FetchError
-from gemlift.model.images import digest, fetch_images, image_paths
+from gemlift.model.images import ImageList, digest, fetch_images, image_paths, label_file
 from gemlift.model.manifest import load_manifest
 from gemlift.preprocess import load_image, normalize
-from gemlift.schema import SchemaError
+from gemlift.schema import SchemaError, load_yaml
 
 ROOT = Path(__file__).resolve().parent.parent
 PLAIN: dict[str, Any] = {
@@ -77,6 +77,29 @@ def test_downloaded_list(tmp_path: Path) -> None:
         fetch_images(image_list(tmp_path, "0" * 64), models)
     with pytest.raises(SchemaError, match="not an image file"):
         fetch_images(image_list(tmp_path, "0" * 64, "a.txt"), models)
+
+
+def test_labels_come_with_the_list(tmp_path: Path) -> None:
+    for name in ("a.png", "labels.json"):
+        (tmp_path / name).write_text(name)
+    source, models = image_list(tmp_path, hashlib.sha256(b"a.png").hexdigest()), tmp_path / "models"
+    with pytest.raises(FetchError, match="has no labels"):
+        label_file(source, models)
+    sha256 = hashlib.sha256(b"labels.json").hexdigest()
+    labels = f"labels:\n  url: {(tmp_path / 'labels.json').as_uri()}\n  sha256: '{sha256}'\n"
+    source.write_text(source.read_text() + labels)
+    with pytest.raises(FetchError, match="missing or damaged"):
+        label_file(source, models)
+    assert fetch_images(source, models) == (1, 2)
+    path, member = label_file(source, models)
+    assert (path.read_text(), member) == ("labels.json", None)
+
+
+def test_test_set_is_apart_from_calibration() -> None:
+    sets = [
+        load_yaml(ROOT / "examples" / "datasets" / f"coco-{name}.yaml", ImageList) for name in ("calibration", "test")
+    ]
+    assert not {file.sha256 for file in sets[0].files} & {file.sha256 for file in sets[1].files}
 
 
 def test_folder_order_and_digest(tmp_path: Path) -> None:

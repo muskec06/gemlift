@@ -4,13 +4,24 @@
 
 import json
 from datetime import datetime
+from enum import Enum
 from pathlib import Path
 from typing import NoReturn
 
 import typer
 
 from gemlift import __version__
+from gemlift.accuracy import LabelError
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
+from gemlift.baseline import (
+    CompareError,
+    compare,
+    comparison_text,
+    load_baseline,
+    load_report,
+    passed,
+    write_baseline,
+)
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
@@ -22,8 +33,10 @@ from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.remote_run import run_on_board
+from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
+from gemlift.scoring import load_test, run_on_pc, score_outputs
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
 board_app = typer.Typer(no_args_is_help=True, help="Board profiles.")
@@ -32,6 +45,14 @@ model_app = typer.Typer(no_args_is_help=True, help="Model manifests (gemlift.yam
 app.add_typer(model_app, name="model")
 vendor_app = typer.Typer(no_args_is_help=True, help="Pinned vendor tools, downloaded into vendor/.")
 app.add_typer(vendor_app, name="vendor")
+
+
+class Place(str, Enum):
+    board = "board"
+    emulation = "emulation"
+    cpu = "cpu"
+
+
 MIN_IMAGES = 10
 VENDOR_DIR = typer.Option(Path("vendor"), help="Download folder.")
 
@@ -158,6 +179,58 @@ def measure_command(
         raise typer.Exit(1)
 
 
+@app.command("accuracy")
+def accuracy_command(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; its test_set is used."),
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    place: Place = typer.Option(Place.board, "--on", help="board, or on this PC: emulation or cpu (needs Docker)."),
+    host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
+    user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and images."),
+    vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
+    out: Path = typer.Option(Path("out"), help="Outputs and report go to a new folder in here."),
+) -> None:
+    """Accuracy (mAP) of a compiled detection model on the manifest's labelled test set."""
+    target = _new_folder(out, folder)
+    try:
+        test = load_test(manifest, folder, models_dir)
+        if place is Place.board:
+            remote = _remote(test.record["board"], host, user)
+            run = run_on_board(folder, remote, test.images, target, sudo)
+        else:
+            run = run_on_pc(folder, test.images, target, place.value, vendor_dir)
+        report = make_report(run, score_outputs(test, target), digest(test.images), current_commit())
+        path = write_report(report, target)
+    except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, LabelError, OSError) as exc:
+        _fail(exc)
+    typer.echo(f"{report_text(report)}\nreport: {path}")
+
+
+@app.command("compare")
+def compare_command(
+    new: Path = typer.Argument(..., help=f"{MEASUREMENTS} written by 'measure' or 'accuracy'."),
+    baseline: Path = typer.Argument(..., help="Baseline file."),
+    create: bool = typer.Option(False, "--create", help="Make the new report the baseline; the file must not exist."),
+) -> None:
+    """Compare a report with a baseline. Exit code 1 if something got worse than allowed."""
+    try:
+        report = load_report(new)
+        if create:
+            if baseline.exists():
+                raise CompareError(f"{baseline} exists; delete it yourself to replace it")
+            write_baseline(report, baseline)
+            typer.echo(f"{baseline}: written; the allowed changes are in its 'tolerance' section")
+            return
+        reference = load_baseline(baseline)
+        rows = compare(report, reference)
+    except (SchemaError, CompareError, OSError) as exc:
+        _fail(exc)
+    typer.echo(comparison_text(rows, report, reference))
+    if not passed(rows):
+        raise typer.Exit(1)
+
+
 def _new_folder(out: Path, artifact: Path) -> Path:
     return out / f"{artifact.resolve().parent.name}-{datetime.now():%Y%m%d-%H%M%S}"
 
@@ -259,13 +332,14 @@ def model_fetch(
     try:
         model = load_manifest(manifest)
         results = fetch_model(model, models_dir)
-        images = fetch_images(manifest.parent / model.calibration_set, models_dir) if model.calibration_set else None
+        sets = {"calibration set": model.calibration_set, "test set": model.test_set}
+        fetched = {name: fetch_images(manifest.parent / path, models_dir) for name, path in sets.items() if path}
     except (SchemaError, FetchError) as exc:
         _fail(exc)
     for result in results:
         typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
-    if images:
-        typer.echo(f"calibration set: {images[0]} images, {images[1]} downloaded")
+    for name, (count, downloaded) in fetched.items():
+        typer.echo(f"{name}: {count} images, {downloaded} files downloaded")
 
 
 @model_app.command("support")

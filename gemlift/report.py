@@ -79,13 +79,17 @@ def write_report(report: Report, folder: Path) -> Path:
 
 
 def report_text(report: Report) -> str:
-    place = report.board or "not on a board"
+    place = report.board or "this PC"
     versions = ", ".join(f"{name} {value}" for name, value in sorted(report.versions.items()) if value)
     lines = [
         f"{report.model} ({report.artifact_key}) on {place}: {report.ran_on}",
-        f"{versions or 'versions unknown'}; {report.runtime}; user {report.user}",
+        "; ".join(part for part in (versions, report.runtime, report.user and f"user {report.user}") if part),
     ]
     lines += [f"  {m.metric:<24}{m.value:>10} {m.unit}  ({m.samples} samples)" for m in report.measurements]
     if report.ran_on not in ("accelerator", "accelerator+cpu"):
-        lines.append(f"these are {report.ran_on} values, they say nothing about the accelerator")
+        lines.append(
+            f"measured in {report.ran_on}, not on the accelerator"
+            if report.ran_on == "emulation"
+            else "measured on the cpu"
+        )
     return "\n".join(lines)

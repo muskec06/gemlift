@@ -3,9 +3,9 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-3/02-labelled-set](steps/phase-3/02-labelled-set.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** [2026-12-23 phase 2 interim](reports/2026-12-23-phase-2-interim.md)
+**Next step:** waits for the owner: the board run (command in the 2/04 note below or in docs/board-setup.md) for the gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md); and what application phase 4 packages.
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** [2026-12-23 phase 3 interim](reports/2026-12-23-phase-3-interim.md)
 **Last board run:** none
 **Finished phases:** none
 
@@ -47,11 +47,19 @@ Rules: CLAUDE.md → "Session routine".
 | Step | State |
 | --- | --- |
 | [01-latency](steps/phase-3/01-latency.md) | done |
-| [02-labelled-set](steps/phase-3/02-labelled-set.md) | pending |
-| [03-baseline](steps/phase-3/03-baseline.md) | pending |
+| [02-labelled-set](steps/phase-3/02-labelled-set.md) | done |
+| [03-baseline](steps/phase-3/03-baseline.md) | done |
 | [04-phase3-gate](steps/phase-3/04-phase3-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### phase-3/02-labelled-set and 03-baseline — done (this commit)
+- What exists: gemlift/accuracy.py (`evaluate`, `read_coco`, `read_boxes_labels`), scoring.py (`load_test`, `run_on_pc`, `score_outputs`), baseline.py (`compare`, `write_baseline`), backends/tidl/predict.py, manifest section `detection`, CLI `accuracy` and `compare`.
+- Next step will use: `gemlift compare <measurements.json> <baseline.yaml> --create`.
+- Run: `uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --on emulation`
+- Result (PC, 100 images, mAP@0.5 / 0.5:0.95): CPU 0.473 / 0.304; CPU without boxes under score 0.3: 0.365 / 0.246; emulation 0.365 / 0.223.
+- Decision: D-038 to D-040.
+- Open/problem: the zoo's prototxt drops boxes scored under 0.3; that, not quantization, explains the lower mAP@0.5. A lower threshold is a manifest change for the owner to weigh (more boxes, maybe slower).
 
 ### phase-3/01-latency — done (this commit)
 - What exists: `time_model` in onboard/run.py (`--repeat`, `--warmup`), gemlift/report.py (`Report`, `Measurement`, `timing_measurements`, `make_report`, `write_report`, `report_text`), CLI `measure`.
@@ -65,13 +73,6 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: `model ...` lines of summary.txt.
 - Board: docs/board-setup.md once, deploy yolox-nano-lite from the PC, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK`, `board-test: OK` and a line `ok model yolox-nano-lite/... as root: accelerator`.
 - Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.
-
-### phase-2/03-run-command — done (this commit)
-- What exists: gemlift/remote_run.py (`run_on_board(folder, remote, images, out, sudo)`), gemlift/onboard/launch.py (`launch(folder, out, inputs, sudo, root)`, `RunError`), CLI `run`; board_runtime.py is loaded by path (`run.load_runtime`), so it works from a git clone too.
-- Next step will use: `launch` from board_test.py for every folder in ~/.gemlift/artifacts.
-- Run: `uv run gemlift run artifacts/<name>/<key> --host <board> --image a.jpg`
-- Decision: D-035.
-- Open/problem: tested against a stand-in ssh and ONNX Runtime; never on the board.
 
 ## Tried and rejected
 - (none)

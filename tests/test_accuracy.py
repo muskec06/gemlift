@@ -1,0 +1,76 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import json
+import random
+import zipfile
+from pathlib import Path
+
+import numpy
+import pytest
+
+from gemlift.accuracy import Box, Found, LabelError, Truth, evaluate, read_boxes_labels, read_coco
+
+# pycocotools 2.x (COCOeval, bbox) on the data of made_up().
+REF_50 = 0.5390539053905391
+REF_50_95 = 0.3796607994132746
+
+
+def made_up() -> tuple[dict[str, list[Found]], dict[str, list[Truth]]]:
+    """Twelve images with near misses, wrong labels, equal scores, crowds, and one without objects."""
+    source = random.Random(3)
+    found: dict[str, list[Found]] = {}
+    truths: dict[str, list[Truth]] = {}
+    for number in range(12):
+        name = f"{number:02d}.jpg"
+        found[name], truths[name] = [], []
+        for _ in range(number % 5):
+            x, y, width, height = (source.uniform(5, 90) for _ in range(4))
+            label = source.randrange(3)
+            truths[name].append(Truth(Box(x, y, x + width, y + height, label), source.random() < 0.2))
+            for _ in range(source.randrange(4)):
+                shift = [source.gauss(0, 0.07) * size for size in (width, height, width, height)]
+                other = label if source.random() < 0.8 else source.randrange(3)
+                box = Box(x + shift[0], y + shift[1], x + width + shift[2], y + height + shift[3], other)
+                found[name].append(Found(box, round(source.random(), 1)))
+    return found, truths
+
+
+def test_same_values_as_pycocotools() -> None:
+    result = evaluate(*made_up())
+    assert result == {"map_50": pytest.approx(REF_50, abs=1e-9), "map_50_95": pytest.approx(REF_50_95, abs=1e-9)}
+
+
+def test_perfect_and_nothing_found() -> None:
+    truths = {"a": [Truth(Box(0, 0, 10, 10, 1), False)], "b": []}
+    perfect: dict[str, list[Found]] = {"a": [Found(truths["a"][0].box, 0.9)], "b": []}
+    assert evaluate(perfect, truths) == {"map_50": 1.0, "map_50_95": 1.0}
+    assert evaluate({"a": [], "b": []}, truths)["map_50"] == 0.0
+    with pytest.raises(LabelError, match="images differ"):
+        evaluate({"a": []}, truths)
+
+
+def test_outputs_back_in_image_pixels() -> None:
+    boxes = numpy.array([[0, 0, 40, 20, 0.9], [1, 0, 40, 20, 0.8], [0, 0, 40, 20, 0.7], [-1, -1, -1, -1, 0]])
+    labels = numpy.array([2, 2, 3, -1])
+    # A 200 x 100 image in an 80 x 80 input: letterbox shrinks by 0.4 on both axes.
+    found = read_boxes_labels([boxes, labels], (200, 100), [1, 3, 80, 80], True, 0.45)
+    assert [(item.box.label, item.score) for item in found] == [(2, 0.9), (3, 0.7)]
+    assert found[0].box[:4] == pytest.approx((0, 0, 100, 50))
+    stretched = read_boxes_labels([boxes, labels], (200, 100), [1, 3, 80, 80], False, 0.45)
+    assert stretched[0].box[:4] == pytest.approx((0, 0, 100, 25))
+    with pytest.raises(LabelError, match="not boxes"):
+        read_boxes_labels([boxes], (200, 100), [1, 3, 80, 80], True, 0.45)
+
+
+def test_coco_labels(tmp_path: Path) -> None:
+    images = [{"id": 7, "file_name": "a.jpg", "width": 20, "height": 10}, {"id": 8, "file_name": "b.jpg"}]
+    notes = [{"image_id": 7, "category_id": 90, "bbox": [1, 2, 3, 4], "iscrowd": 1}, {"image_id": 8}]
+    data = {"images": images, "annotations": notes, "categories": [{"id": 90}, {"id": 3}]}
+    path = tmp_path / "labels.zip"
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("x/labels.json", json.dumps(data))
+    labels = read_coco(path, "x/labels.json", ["a.jpg"])
+    assert labels.truths == {"a.jpg": [Truth(Box(1, 2, 4, 6, 1), True)]}  # category 90 is the second one: class 1
+    assert labels.sizes == {"a.jpg": (20, 10)}
+    with pytest.raises(LabelError, match=r"no entry for 1 images, first: c\.jpg"):
+        read_coco(path, "x/labels.json", ["a.jpg", "c.jpg"])

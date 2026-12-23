@@ -94,3 +94,10 @@
 - Run: `uv run pytest -q -m slow` (Docker, vendor files)
 - Decision: D-033, D-034.
 - Open/problem: the timestamp and profile formats are measured in host emulation only; the board's ONNX Runtime package may differ.
+
+### phase-2/03-run-command — done (this commit)
+- What exists: gemlift/remote_run.py (`run_on_board(folder, remote, images, out, sudo)`), gemlift/onboard/launch.py (`launch(folder, out, inputs, sudo, root)`, `RunError`), CLI `run`; board_runtime.py is loaded by path (`run.load_runtime`), so it works from a git clone too.
+- Next step will use: `launch` from board_test.py for every folder in ~/.gemlift/artifacts.
+- Run: `uv run gemlift run artifacts/<name>/<key> --host <board> --image a.jpg`
+- Decision: D-035.
+- Open/problem: tested against a stand-in ssh and ONNX Runtime; never on the board.

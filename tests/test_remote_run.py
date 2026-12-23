@@ -145,7 +145,7 @@ def test_measure(model: Path, board: Path, tmp_path: Path) -> None:
     assert values["peak_memory"].value > 1
     assert Report.model_validate_json(write_report(report, out).read_text()) == report
     assert "accelerator_time_median" in report_text(report)
-    assert "say nothing about the accelerator" not in report_text(report)
+    assert "not on the accelerator" not in report_text(report)
 
 
 def test_statistics() -> None:

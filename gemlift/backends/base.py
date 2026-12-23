@@ -5,7 +5,7 @@
 from collections import Counter
 from enum import Enum
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 from gemlift.backends.vendor import VendorSet
 from gemlift.model.graph import Graph
@@ -114,6 +114,18 @@ class Backend(Protocol):
 
     def board_runtime(self) -> Path:
         """The one file of this backend that runs on the board; interface in gemlift/onboard/run.py."""
+        ...
+
+    def predict(
+        self,
+        folder: Path,
+        input_name: str,
+        place: Literal["cpu", "emulation"],
+        inputs: Path,
+        out: Path,
+        vendor_dir: Path,
+    ) -> str:
+        """Run a compiled model on this PC for each .npy in `inputs`; writes <input>.<n>.npy. Returns the runtime."""
         ...
 
     def compile_key(self, request: CompileRequest) -> dict[str, Any]:

@@ -14,9 +14,17 @@ from gemlift.schema import Strict, load_yaml
 SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 
 
+class LabelFile(RemoteFile):
+    """COCO instances JSON."""
+
+    member: str | None = None
+    """Name inside the file, if it is a zip."""
+
+
 class ImageList(Strict):
     name: str = Field(pattern=NAME_PATTERN)
     license_note: str
+    labels: LabelFile | None = None
     files: tuple[RemoteFile, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
@@ -30,12 +38,12 @@ class ImageList(Strict):
 
 
 def fetch_images(source: Path, models_dir: Path) -> tuple[int, int]:
-    """(images, downloaded). Nothing to download for a folder."""
+    """(images, files downloaded, labels included). Nothing to download for a folder."""
     if source.is_dir():
         return len(image_paths(source, models_dir)), 0
     images = load_yaml(source, ImageList)
     count = 0
-    for file in images.files:
+    for file in (*images.files, *([images.labels] if images.labels else [])):
         target = _target(images, file, models_dir)
         if not target.is_file() or file_sha256(target) != file.sha256:
             download(file.url, target, file.sha256)
@@ -56,6 +64,17 @@ def image_paths(source: Path, models_dir: Path) -> list[Path]:
         if not path.is_file() or file_sha256(path) != file.sha256:
             raise FetchError(f"{path} missing or damaged; run 'gemlift model fetch' first")
     return paths
+
+
+def label_file(source: Path, models_dir: Path) -> tuple[Path, str | None]:
+    """The verified label file of a YAML list, and the member to read if it is a zip."""
+    images = load_yaml(source, ImageList) if source.is_file() else None
+    if images is None or images.labels is None:
+        raise FetchError(f"{source}: has no labels")
+    path = _target(images, images.labels, models_dir)
+    if not path.is_file() or file_sha256(path) != images.labels.sha256:
+        raise FetchError(f"{path} missing or damaged; run 'gemlift model fetch' first")
+    return path, images.labels.member
 
 
 def digest(paths: list[Path]) -> str:

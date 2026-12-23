@@ -7,7 +7,7 @@ import shutil
 import subprocess
 import tarfile
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy
 import onnx
@@ -250,3 +250,14 @@ def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
     assert (ran["ran_on"], ran["node_runs"]["accelerator"]) == ("emulation", 1)
     assert numpy.load(out / "random.0.npy").shape == (1, 4, 32, 32)
     assert len(ran["timing"]["samples"]["latency_ms"]) == 3
+
+    # The same artifacts on this PC, on chosen inputs.
+    (manifest.parent / "in").mkdir()
+    numpy.save(manifest.parent / "in" / "a.npy", numpy.ones((1, 3, 32, 32), dtype="float32"))
+    results: list[Any] = []
+    places: tuple[Literal["cpu", "emulation"], ...] = ("cpu", "emulation")
+    for place in places:
+        (target := manifest.parent / place).mkdir()
+        get_backend("tidl").predict(path.parent, "x", place, manifest.parent / "in", target, real_vendor)
+        results.append(numpy.load(target / "a.0.npy"))
+    assert numpy.abs(results[0] - results[1]).max() < 0.05

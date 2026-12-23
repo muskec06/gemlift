@@ -13,7 +13,7 @@ deploy it, measure it on the board and package it — one command per stage.
 | Check | `gemlift model check`, `fetch`, `support` (available) | manifest validated, model verified, operators that may stay on the CPU listed before compile |
 | Compile | `gemlift vendor fetch`, `compile` (available) | accelerator artifacts built in a pinned vendor container |
 | Deploy | `gemlift deploy`, `run` (available, not yet tried on the board) | model and runner on the board over SSH, outputs back, with the place it ran |
-| Measure | `gemlift measure` | latency and accuracy, with proof the accelerator was used |
+| Measure | `gemlift measure`, `accuracy`, `compare` (available, not yet tried on the board) | latency, accuracy and comparison with a baseline, with proof the accelerator was used |
 | Package | `gemlift package` | a .deb with model and application |
 
 gemlift wraps the Texas Instruments tools; it does not replace them and does
