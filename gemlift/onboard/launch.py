@@ -31,7 +31,13 @@ class RunError(Exception):
 
 
 def launch(
-    folder: Path, out: Path, inputs: "Path | None" = None, sudo: bool = False, root: Path = Path("/")
+    folder: Path,
+    out: Path,
+    inputs: "Path | None" = None,
+    sudo: bool = False,
+    root: Path = Path("/"),
+    repeat: int = 0,
+    warmup: int = 5,
 ) -> "dict[str, Any]":
     """run.json's content. Everything the vendor libraries print goes to log.txt in `out`."""
     board = str(read_record(folder)["board"])
@@ -39,6 +45,7 @@ def launch(
     lib = Path(__file__).resolve().parents[2]
     command = ["bash", "-c", SCRIPT, "gemlift-run", str(lib), str(root / env_file.lstrip("/")), str(LIMIT_S)]
     command += [str(folder.resolve()), "--out", str(out.resolve()), "--root", str(root)]
+    command += ["--repeat", str(repeat), "--warmup", str(warmup)]
     if inputs is not None:
         command += ["--inputs", str(inputs.resolve())]
     with (out / LOG).open("w", encoding="utf-8") as log:
@@ -61,10 +68,12 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sudo", action="store_true")
+    parser.add_argument("--repeat", type=int, default=0)
+    parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--root", type=Path, default=Path("/"), help="another file system root, for tests")
     args = parser.parse_args(argv)
     try:
-        launch(args.folder, args.out, args.inputs, args.sudo, args.root)
+        launch(args.folder, args.out, args.inputs, args.sudo, args.root, args.repeat, args.warmup)
     except (ArtifactError, RunError) as exc:
         print(exc, file=sys.stderr)
         return 1

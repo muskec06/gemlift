@@ -240,7 +240,7 @@ def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
         archive.extractall(lib)
     unpacked = toolchain.unpack(toolchain.vendor_set(), real_vendor)
     command = toolchain.docker_command(unpacked, {"/model": (path.parent, False), "/out": (out, True)}, [])
-    command = [*command[:-1], "-m", "gemlift.onboard.run", "/model", "--out", "/out"]
+    command = [*command[:-1], "-m", "gemlift.onboard.run", "/model", "--out", "/out", "--repeat", "3"]
     at = command.index("PYTHONPATH=/vendor/site")
     command[at] += ":/lib-board"
     command[at + 1 : at + 1] = ["--mount", f"type=bind,source={lib},target=/lib-board,readonly"]
@@ -249,3 +249,4 @@ def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
     ran = json.loads((out / "run.json").read_text())
     assert (ran["ran_on"], ran["node_runs"]["accelerator"]) == ("emulation", 1)
     assert numpy.load(out / "random.0.npy").shape == (1, 4, 32, 32)
+    assert len(ran["timing"]["samples"]["latency_ms"]) == 3

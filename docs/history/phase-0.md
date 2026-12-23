@@ -87,3 +87,10 @@
 - Run: `uv run gemlift deploy artifacts/<name>/<key> --host <board>`
 - Decision: D-031, D-032.
 - Open/problem: tried against a real SSH server on a PC with an imitated board tree, never on the board.
+
+### phase-2/02-onboard-runner — done (this commit)
+- What exists: gemlift/onboard/run.py (`run_model(folder, inputs, out, root)`, `placement`, run.json), gemlift/backends/tidl/board_runtime.py (`Session`), `Backend.board_runtime()`.
+- Next step will use: `python3 -m gemlift.onboard.run <folder> --inputs <dir> --out <dir>` with PYTHONPATH=lib/<hash>.
+- Run: `uv run pytest -q -m slow` (Docker, vendor files)
+- Decision: D-033, D-034.
+- Open/problem: the timestamp and profile formats are measured in host emulation only; the board's ONNX Runtime package may differ.

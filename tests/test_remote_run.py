@@ -13,6 +13,7 @@ from gemlift.onboard import launch
 from gemlift.onboard.artifact import write_record
 from gemlift.onboard.board_test import run_models, summary_lines
 from gemlift.remote_run import run_on_board
+from gemlift.report import Report, make_report, report_text, timing_measurements, write_report
 from tests.conftest import write
 
 REMOTE = Remote("board", "gemstone")
@@ -26,7 +27,7 @@ def get_available_providers(): return ["TIDLExecutionProvider", "CPUExecutionPro
 class Named: name = "y"
 class InferenceSession:
     def __init__(self, model, settings, providers, provider_options):
-        self.prefix, self.runs = settings.profile_file_prefix, 0
+        self.prefix, self.runs = getattr(settings, "profile_file_prefix", None), 0
     def get_outputs(self): return [Named]
     def run(self, _, inputs):
         self.runs += 1
@@ -130,3 +131,24 @@ def test_a_hanging_model_is_stopped(model: Path, board: Path, tmp_path: Path, mo
     monkeypatch.setattr(launch, "LIMIT_S", 1)
     with pytest.raises(launch.RunError, match="stopped after 1 s"):
         launch.launch(model, tmp_path, root=board)
+
+
+def test_measure(model: Path, board: Path, tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    record = run_on_board(model, REMOTE, [], out, root=str(board), repeat=4, warmup=1)
+    assert record["runs"] == 1  # the profiled run is not one of the timed ones
+    assert [len(samples) for samples in record["timing"]["samples"].values()] == [4, 4, 4]
+    assert record["versions"]["sdk"].startswith("11.0")
+    report = make_report(record, timing_measurements(record["timing"]), "random", "abc")
+    values = {m.metric: m for m in report.measurements}
+    assert (values["accelerator_time_median"].value, values["latency_median"].samples) == (0.004, 4)
+    assert values["peak_memory"].value > 1
+    assert Report.model_validate_json(write_report(report, out).read_text()) == report
+    assert "accelerator_time_median" in report_text(report)
+    assert "say nothing about the accelerator" not in report_text(report)
+
+
+def test_statistics() -> None:
+    samples = {"latency_ms": [float(n) for n in range(10, 0, -1)], "accelerator_ms": [1.0], "cpu_ms": [1.0]}
+    values = {m.metric: m.value for m in timing_measurements({"samples": samples, "peak_memory_mb": 1.0})}
+    assert [values[f"latency_{name}"] for name in ("median", "p90", "min", "max")] == [5.5, 9, 1, 10]

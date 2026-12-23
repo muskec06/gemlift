@@ -21,13 +21,24 @@ MARKER = b"\n--gemlift-outputs--\n"
 
 
 def run_on_board(
-    folder: Path, remote: Remote, images: "list[Path]", out: Path, sudo: bool = False, root: str = "/"
+    folder: Path,
+    remote: Remote,
+    images: "list[Path]",
+    out: Path,
+    sudo: bool = False,
+    root: str = "/",
+    repeat: int = 0,
+    warmup: int = 5,
 ) -> "dict[str, Any]":
-    """run.json's content. Deploys first if needed. `out` receives the outputs, run.json and log.txt."""
+    """run.json's content; with `repeat` also timings of the first input.
+
+    Deploys first if needed. `out` receives the outputs, run.json and log.txt.
+    """
     record = read_record(folder)
     deploy(folder, remote, root)
     lib = lib_folder(code_archive(record["board"]))
-    arguments = [remote_folder(record), "--root", root, *(["--sudo"] if sudo else [])]
+    times = ["--repeat", str(repeat), "--warmup", str(warmup)]
+    arguments = [remote_folder(record), "--root", root, *times, *(["--sudo"] if sudo else [])]
     inputs = '--inputs "$work/in"' if images else ""
     script = (
         'work=$(mktemp -d); trap \'rm -rf "$work"\' EXIT; mkdir "$work/in" "$work/out"; tar -xf - -C "$work/in"; '

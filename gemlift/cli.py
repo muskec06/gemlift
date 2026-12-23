@@ -12,16 +12,17 @@ import typer
 from gemlift import __version__
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.board import BoardProfile, list_profiles, load_profile
-from gemlift.compile import Compiled, compile_manifest
+from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import GraphError, input_problems, read_graph
-from gemlift.model.images import fetch_images, image_paths
+from gemlift.model.images import digest, fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.remote_run import run_on_board
+from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
@@ -114,7 +115,7 @@ def run_command(
     out: Path = typer.Option(Path("out"), help="Outputs go to a new folder in here."),
 ) -> None:
     """Run a compiled model on the board and say where it ran. Deploys it first if needed."""
-    target = out / f"{folder.resolve().parent.name}-{datetime.now():%Y%m%d-%H%M%S}"
+    target = _new_folder(out, folder)
     try:
         remote = _remote(read_record(folder)["board"], host, user)
         record = run_on_board(folder, remote, image, target, sudo)
@@ -127,6 +128,38 @@ def run_command(
     if record["ran_on"] == "cpu":
         typer.echo("error: the accelerator was not used", err=True)
         raise typer.Exit(1)
+
+
+@app.command("measure")
+def measure_command(
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    image: Path | None = typer.Option(None, help="Image to run on. Default: random input."),
+    runs: int = typer.Option(50, min=1, help="Timed runs."),
+    warmup: int = typer.Option(5, min=0, help="Runs before them, not counted."),
+    host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
+    user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    out: Path = typer.Option(Path("out"), help="The report goes to a new folder in here."),
+) -> None:
+    """Measure latency and memory of a compiled model on the board."""
+    target = _new_folder(out, folder)
+    try:
+        remote = _remote(read_record(folder)["board"], host, user)
+        images = [image] if image else []
+        record = run_on_board(folder, remote, images, target, sudo, repeat=runs, warmup=warmup)
+        input_id = digest(images) if images else "random"
+        report = make_report(record, timing_measurements(record["timing"]), input_id, current_commit())
+        path = write_report(report, target)
+    except (SchemaError, ArtifactError, DeployError, OSError) as exc:
+        _fail(exc)
+    typer.echo(f"{report_text(report)}\nreport: {path}")
+    if report.ran_on == "cpu":
+        typer.echo("error: the accelerator was not used", err=True)
+        raise typer.Exit(1)
+
+
+def _new_folder(out: Path, artifact: Path) -> Path:
+    return out / f"{artifact.resolve().parent.name}-{datetime.now():%Y%m%d-%H%M%S}"
 
 
 def _remote(board: str, host: str | None, user: str | None) -> Remote:

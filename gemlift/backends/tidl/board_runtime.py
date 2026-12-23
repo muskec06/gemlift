@@ -18,14 +18,15 @@ PREFIX, START, END = "ts:subgraph_", "_proc_start", "_proc_end"
 
 
 class Session:
-    def __init__(self, folder: Path, work: Path) -> None:
-        """`folder`: the deployed model. `work`: for the runtime's own files."""
+    def __init__(self, folder: Path, work: "Path | None") -> None:
+        """`folder`: the deployed model. `work`: where the runtime writes its profile; None: no profile, no close()."""
         runtime: Any = importlib.import_module("onnxruntime")
         if ACCELERATOR not in runtime.get_available_providers():
             raise RuntimeError(f"this ONNX Runtime ({runtime.__version__}) has no {ACCELERATOR}")
         settings = runtime.SessionOptions()
-        settings.enable_profiling = True
-        settings.profile_file_prefix = str(work / "profile")
+        if work is not None:
+            settings.enable_profiling = True
+            settings.profile_file_prefix = str(work / "profile")
         options = {
             "tidl_tools_path": os.environ.get("TIDL_TOOLS_PATH", ""),
             "artifacts_folder": str(folder / "tidl"),

@@ -74,14 +74,14 @@ def compile_manifest(
         "sdk": manifest.target.sdk,
         "source": manifest.source.model_dump(),
         "result": result.model_dump(mode="json"),
-        "gemlift": {"version": __version__, "commit": _commit()},
+        "gemlift": {"version": __version__, "commit": current_commit()},
     }
     write_record(work, record)
     work.rename(folder)
     return Compiled(folder, read_record(folder), reused=False)
 
 
-def _commit() -> str | None:
+def current_commit() -> str | None:
     """Commit of the gemlift checkout, "-modified" when it has local changes; None when installed."""
     root = Path(__file__).resolve().parent.parent
     if not (root / ".git").exists():

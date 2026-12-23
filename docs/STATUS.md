@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-2/05-phase2-gate](steps/phase-2/05-phase2-gate.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-3/02-labelled-set](steps/phase-3/02-labelled-set.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 2 interim](reports/2026-12-23-phase-2-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -42,7 +42,23 @@ Rules: CLAUDE.md → "Session routine".
 | [04-board-test-models](steps/phase-2/04-board-test-models.md) | done |
 | [05-phase2-gate](steps/phase-2/05-phase2-gate.md) | pending |
 
+## Phase 3 — Measure (started ahead of the earlier gates)
+
+| Step | State |
+| --- | --- |
+| [01-latency](steps/phase-3/01-latency.md) | done |
+| [02-labelled-set](steps/phase-3/02-labelled-set.md) | pending |
+| [03-baseline](steps/phase-3/03-baseline.md) | pending |
+| [04-phase3-gate](steps/phase-3/04-phase3-gate.md) | pending |
+
 ## Handoff notes (last 3)
+
+### phase-3/01-latency — done (this commit)
+- What exists: `time_model` in onboard/run.py (`--repeat`, `--warmup`), gemlift/report.py (`Report`, `Measurement`, `timing_measurements`, `make_report`, `write_report`, `report_text`), CLI `measure`.
+- Next step will use: `make_report(run, measurements, input_id, commit)` with accuracy measurements.
+- Run: `uv run gemlift measure artifacts/<name>/<key> --host <board> --runs 50 --sudo`
+- Decision: D-037.
+- Open/problem: `measure --sudo` over SSH needs passwordless sudo on the board; if that is not set, use the board test for now. No real latency exists yet.
 
 ### phase-2/04-board-test-models — done (this commit)
 - What exists: `run_models(deployed, sudo, root)` in gemlift/onboard/board_test.py, `board-test.sh --sudo`, 300 s limit per model in launch.py, summary.json fields `items` (was `doctor`) and `runs`.
@@ -56,13 +72,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift run artifacts/<name>/<key> --host <board> --image a.jpg`
 - Decision: D-035.
 - Open/problem: tested against a stand-in ssh and ONNX Runtime; never on the board.
-
-### phase-2/02-onboard-runner — done (this commit)
-- What exists: gemlift/onboard/run.py (`run_model(folder, inputs, out, root)`, `placement`, run.json), gemlift/backends/tidl/board_runtime.py (`Session`), `Backend.board_runtime()`.
-- Next step will use: `python3 -m gemlift.onboard.run <folder> --inputs <dir> --out <dir>` with PYTHONPATH=lib/<hash>.
-- Run: `uv run pytest -q -m slow` (Docker, vendor files)
-- Decision: D-033, D-034.
-- Open/problem: the timestamp and profile formats are measured in host emulation only; the board's ONNX Runtime package may differ.
 
 ## Tried and rejected
 - (none)
