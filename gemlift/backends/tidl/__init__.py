@@ -17,6 +17,7 @@ COMPILER = "TIDLCompilationProvider"
 
 
 class TidlBackend:
+    newest_opset = 19  # of ONNX Runtime 1.15, which the vendor's tools and the board use
     support_report = staticmethod(support_report)
     compile_key = staticmethod(compile_key)
     compile = staticmethod(compile_model)

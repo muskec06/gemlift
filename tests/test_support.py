@@ -9,7 +9,7 @@ from typing import Any
 import onnx
 import pytest
 import yaml
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
 from typer.testing import CliRunner
 
 from gemlift.backends import Status, get_backend
@@ -170,6 +170,34 @@ def test_unreadable_model(tmp_path: Path, content: bytes) -> None:
     path.write_bytes(content)
     with pytest.raises(GraphError, match="not a valid ONNX model"):
         read_graph(path)
+
+
+def test_new_exports_get_an_explanation(tmp_path: Path) -> None:
+    """What today's PyTorch writes: weights in a second file, a new opset, half precision."""
+    path = save(tmp_path / "m.onnx", [helper.make_node("Add", ["x", "w"], ["y"])], w=(1,))
+    model = onnx.load(str(path))
+    weight = numpy_helper.from_array(numpy_helper.to_array(model.graph.initializer[0]), "w")
+    model.graph.initializer[0].CopyFrom(weight)  # only raw data goes to the second file
+    onnx.save(model, str(tmp_path / "two.onnx"), save_as_external_data=True, location="two.data", size_threshold=0)
+    with pytest.raises(GraphError, match="external_data=False"):
+        read_graph(tmp_path / "two.onnx")
+
+    model = onnx.load(str(path))
+    model.opset_import[0].version = 21
+    model.ir_version = 10
+    onnx.save(model, str(path))
+    data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    data["source"] |= {"url": path.as_uri(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+    data["input"] = {"name": "x", "shape": SHAPE, "dtype": "float32"}
+    del data["calibration_set"]
+    manifest = tmp_path / "gemlift.yaml"
+    manifest.write_text(yaml.safe_dump(data), encoding="utf-8")
+    options = [str(manifest), "--models-dir", str(tmp_path / "models")]
+    runner.invoke(app, ["model", "fetch", *options])
+    for command in (["model", "support"], ["compile", "--random-calibration", "1"]):
+        result = runner.invoke(app, [*command, *options])
+        assert result.exit_code == 1
+        assert "opset 21, the vendor tools read up to 19; export with opset_version=18" in result.output
 
 
 def test_control_flow_is_named(tmp_path: Path) -> None:

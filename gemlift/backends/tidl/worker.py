@@ -22,6 +22,8 @@ MODEL = "/out/model.onnx"
 ARTIFACTS = Path("/out/tidl")
 CPU = "CPUExecutionProvider"
 EMULATED_INPUTS = 10
+IR_VERSION = 9
+"""Newest file format the vendor's ONNX Runtime reads. Later ones add nothing that the opsets it knows can use."""
 CONFIDENT = 0.5
 
 
@@ -35,7 +37,9 @@ def compile_model(config: "dict[str, Any]") -> "dict[str, Any]":
     runtime: Any = importlib.import_module("onnxruntime")
     # The compiler needs the shape of every tensor inside the model file.
     model = onnx.load(SOURCE)
+    model.ir_version = min(model.ir_version, IR_VERSION)
     fix_input(model.graph, config["input"])
+    use_known_forms(model)
     onnx.save(onnx.shape_inference.infer_shapes(model), MODEL)
     ARTIFACTS.mkdir()
     options = {
@@ -66,6 +70,54 @@ def fix_input(graph: Any, wanted: "dict[str, Any]") -> None:
         for dim in info.type.tensor_type.shape.dim:
             if dim.dim_value <= 0:
                 dim.Clear()
+
+
+def use_known_forms(model: Any) -> None:
+    """Write what new PyTorch exporters emit in the form the compiler takes; the values stay the same.
+
+    A mean over height and width becomes GlobalAveragePool. A Reshape loses
+    `allowzero` if its shape has no zero.
+    """
+    onnx: Any = importlib.import_module("onnx")
+    graph = model.graph
+    known = onnx.shape_inference.infer_shapes(model).graph
+    ranks = {i.name: len(i.type.tensor_type.shape.dim) for i in (*known.input, *known.value_info)}
+    constants = {t.name: t for t in graph.initializer}
+    constants |= {
+        n.output[0]: n.attribute[0].t for n in graph.node if n.op_type == "Constant" and n.attribute[0].name == "value"
+    }
+
+    def numbers(name: str) -> "list[int] | None":
+        return onnx.numpy_helper.to_array(constants[name]).ravel().tolist() if name in constants else None
+
+    nodes: list[Any] = []
+    for node in graph.node:
+        attributes = {a.name: onnx.helper.get_attribute_value(a) for a in node.attribute}
+        if node.op_type == "Reshape" and attributes.get("allowzero"):
+            shape = numbers(node.input[1])
+            if shape and 0 not in shape:
+                kept = [a for a in node.attribute if a.name != "allowzero"]
+                del node.attribute[:]
+                node.attribute.extend(kept)
+        if node.op_type == "ReduceMean" and ranks.get(node.input[0]) == 4:
+            axes = attributes.get("axes") or (numbers(node.input[1]) if len(node.input) > 1 else None)
+            if axes and sorted(axis % 4 for axis in axes) == [2, 3]:
+                nodes += _average_pool(onnx.helper.make_node, node, keep=attributes.get("keepdims", 1) == 1)
+                continue
+        nodes.append(node)
+    del graph.node[:]
+    graph.node.extend(nodes)
+
+
+def _average_pool(make_node: Any, node: Any, keep: bool) -> "list[Any]":
+    source, target = node.input[0], node.output[0]
+    if keep:
+        return [make_node("GlobalAveragePool", [source], [target], name=node.name)]
+    between = f"{target}_pooled"
+    return [
+        make_node("GlobalAveragePool", [source], [between], name=node.name),
+        make_node("Flatten", [between], [target], name=f"{node.name}_flat", axis=1),
+    ]
 
 
 def emulate(config: "dict[str, Any]") -> "dict[str, Any]":

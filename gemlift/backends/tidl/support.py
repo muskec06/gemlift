@@ -45,6 +45,10 @@ def _classify(node: Node, table: OperatorTable) -> NodeSupport:
         return result(Status.CPU, f"custom operator of domain '{node.domain}'")
     if node.op in ("Loop", "If", "Scan"):
         return result(Status.CPU, "control flow; the compiler can refuse the whole model, export without it")
+    if node.op == "ReduceMean" and node.rank == 4:
+        axes = node.integers("axes") or node.constant_input(1)
+        if sorted(axis % 4 for axis in axes) == [2, 3]:
+            return result(Status.ACCELERATOR)  # compiled as GlobalAveragePool, see worker.py
     if node.op in table.fused_only:
         return result(Status.DOUBTFUL, "only as part of a fused pattern")
     if node.op in table.terminal_only:

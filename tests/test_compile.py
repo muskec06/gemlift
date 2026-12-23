@@ -13,7 +13,8 @@ import numpy
 import onnx
 import pytest
 import yaml
-from onnx import TensorProto, helper
+from onnx import TensorProto, helper, numpy_helper
+from onnx.reference import ReferenceEvaluator
 from PIL import Image
 from typer.testing import CliRunner
 
@@ -275,6 +276,41 @@ def test_free_batch_gets_the_manifests_size(manifest: Path) -> None:
     sizes = [[d.dim_value for d in i.type.tensor_type.shape.dim] for i in (*fixed.input, *fixed.value_info)]
     assert sizes == [[1, 3, 32, 32], [1, 4, 32, 32]]
     assert [d.dim_value for d in fixed.output[0].type.tensor_type.shape.dim] == [1, 4, 32, 32]
+
+
+@pytest.mark.parametrize("keep", [0, 1])
+@pytest.mark.parametrize("opset", [17, 18])
+def test_forms_of_new_exporters(keep: int, opset: int) -> None:
+    """Mean over height and width, and Reshape with allowzero, as torch.onnx.export writes them."""
+
+    def integers(name: str, values: list[int]) -> onnx.TensorProto:
+        return numpy_helper.from_array(numpy.array(values, dtype="int64"), name)
+
+    old = opset < 18
+    mean = helper.make_node("ReduceMean", ["x"] if old else ["x", "axes"], ["m"], "mean", keepdims=keep)
+    if old:
+        mean.attribute.append(helper.make_attribute("axes", [2, 3]))
+    graph = helper.make_graph(
+        [
+            mean,
+            helper.make_node("Reshape", ["m", "shape"], ["y"], "view", allowzero=1),
+            helper.make_node("ReduceMean", ["x"] if old else ["x", "all"], ["z"], "other", keepdims=1),
+        ],
+        "g",
+        [helper.make_tensor_value_info("x", TensorProto.FLOAT, [1, 3, 5, 7])],
+        [helper.make_tensor_value_info(name, TensorProto.FLOAT, None) for name in "yz"],
+        [integers("shape", [1, 3]), *([] if old else [integers("axes", [-1, -2]), integers("all", [1, 2, 3])])],
+    )
+    model = helper.make_model(graph, opset_imports=[helper.make_opsetid("", opset)], ir_version=8)
+    image = numpy.random.default_rng(0).random((1, 3, 5, 7), dtype="float32")
+    before: Any = ReferenceEvaluator(model).run(None, {"x": image})
+    worker.use_known_forms(model)
+    after: Any = ReferenceEvaluator(model).run(None, {"x": image})
+    ops = [node.op_type for node in model.graph.node]
+    assert ops == ["GlobalAveragePool", *([] if keep else ["Flatten"]), "Reshape", "ReduceMean"]
+    assert not model.graph.node[-2].attribute
+    for one, other in zip(before, after, strict=True):
+        numpy.testing.assert_allclose(one, other, rtol=1e-6)
 
 
 @pytest.mark.slow

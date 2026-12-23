@@ -7,6 +7,38 @@ YOLOX yazarlarının yayımladığı YOLOX-nano işleniyor:
 > Derleme PC'de denendi. Buradaki hiçbir şey henüz gerçek bir kartta
 > denenmedi; bkz. [STATUS](../STATUS.md).
 
+## PyTorch'tan dışa aktar
+
+```python
+torch.onnx.export(
+    model.eval(),
+    (torch.zeros(1, 3, 224, 224),),
+    "model.onnx",
+    input_names=["images"],
+    opset_version=18,
+    external_data=False,
+)
+```
+
+- `opset_version=18`: güncel sürümlerin varsayılanı 20'dir; TI araçları en çok
+  19'u okur.
+- `external_data=False`: yoksa ağırlıklar ikinci bir dosyaya yazılır, gemlift ise
+  tek dosya alır.
+- `dynamic_shapes` verme: hızlandırıcı sabit boyut ister.
+
+PyTorch 2.14 ile denendi. Bu aktarıcının kullandığı, derleyicinin ise kabul
+etmediği iki biçimi gemlift kendisi çevirir: yükseklik ve genişlik üzerinden
+ortalama ile `Reshape` içindeki `allowzero`. Değerler aynı kalır. MobileNet v3
+önceden, arada CPU olmak üzere 11 parçaya bölünüyordu, şimdi ikiye.
+
+| torchvision modeli | Hızlandırıcıya giden düğüm | Not |
+| --- | --- | --- |
+| ResNet-18 | 49/49 | |
+| LRASPP MobileNet v3 large (segmentasyon) | 146/146 | |
+| MobileNet v3 small | 121/122 | 8 bitte işe yaramaz (100 cevaptan 0'ı aynı), `tensor_bits: 16` ile 95'i aynı |
+
+İlk ikisinin ağırlıkları rastgeleydi; onlarda yalnızca düğüm sayısı anlamlıdır.
+
 ## 1. Modeli tanımla
 
 `examples/yolox-nano/gemlift.yaml` dosyasını kendi klasörüne kopyala ve değiştir:
@@ -127,7 +159,7 @@ hiçbiri kartta çalıştırılmadı.
 | --- | --- | --- |
 | SqueezeNet 1.1 | 65/65 | 0,999 |
 | ResNet-18 | 49/49 | 0,991 |
-| ShuffleNet v2 | 172/173 | 0,989 |
+| ShuffleNet v2 | 174/174 | 0,990 |
 | EfficientNet-Lite4 | 180/180 | 0,988 |
 | Tiny YOLO v2 | 32/33 | 0,995 |
 | UltraFace RFB-320 | 159/160 | 0,998 |

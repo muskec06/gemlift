@@ -29,9 +29,9 @@ from gemlift.baseline import (
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
-from gemlift.model import FetchError, fetch_model, load_manifest
+from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
-from gemlift.model.graph import GraphError, input_problems, read_graph
+from gemlift.model.graph import Graph, GraphError, input_problems, read_graph
 from gemlift.model.images import digest, fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
@@ -112,6 +112,7 @@ def compile_command(
     """Compile the model for its board's accelerator. Needs Docker."""
     try:
         model = load_manifest(manifest)
+        _checked_graph(manifest, model, models_dir)
         images: list[Path] = []
         if not random_calibration:
             if model.calibration_set is None:
@@ -120,7 +121,7 @@ def compile_command(
             if len(images) < MIN_IMAGES:
                 typer.echo(f"note: {len(images)} calibration images; at least {MIN_IMAGES} are recommended")
         done = compile_manifest(model, images, random_calibration, models_dir, vendor_dir, artifacts_dir, _started)
-    except (SchemaError, FetchError, ToolchainError) as exc:
+    except (SchemaError, FetchError, GraphError, ToolchainError) as exc:
         _fail(exc)
     typer.echo(_compile_text(done))
 
@@ -431,9 +432,7 @@ def model_support(
     """Which operators are expected on the accelerator, before compiling."""
     try:
         model = load_manifest(manifest)
-        graph = read_graph(fetched_model(model, models_dir))
-        if problems := input_problems(model.input, graph):
-            raise SchemaError(manifest, problems)
+        graph = _checked_graph(manifest, model, models_dir)
     except (SchemaError, FetchError, GraphError) as exc:
         _fail(exc)
     report = get_backend(load_profile(model.target.board).accelerator.backend).support_report(graph)
@@ -441,6 +440,20 @@ def model_support(
         typer.echo(report.model_dump_json(indent=2))
     else:
         typer.echo(_support_text(f"{model.name} on {model.target.board}", report))
+
+
+def _checked_graph(path: Path, model: ModelManifest, models_dir: Path) -> Graph:
+    """The model's graph, if it fits the manifest and the vendor tools can read it."""
+    graph = read_graph(fetched_model(model, models_dir))
+    problems = input_problems(model.input, graph)
+    newest = get_backend(load_profile(model.target.board).accelerator.backend).newest_opset
+    if graph.opset > newest:
+        problems.append(
+            f"model: opset {graph.opset}, the vendor tools read up to {newest}; export with opset_version=18"
+        )
+    if problems:
+        raise SchemaError(path, problems)
+    return graph
 
 
 def _support_text(title: str, report: SupportReport) -> str:

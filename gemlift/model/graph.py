@@ -73,11 +73,18 @@ class Graph:
     inputs: tuple[GraphInput, ...]
     nodes: tuple[Node, ...]
     """Without Constant nodes, in file order."""
+    opset: int
+    """Version of the standard ONNX operators."""
 
 
 def read_graph(path: Path) -> Graph:
     try:
         model = onnx.ModelProto.FromString(path.read_bytes())
+        if any(tensor.data_location == onnx.TensorProto.EXTERNAL for tensor in model.graph.initializer):
+            raise GraphError(
+                f"{path}: the weights are in a second file; put both in one, "
+                "with external_data=False in torch.onnx.export or with onnx.save(onnx.load(old), new)"
+            )
         onnx.checker.check_model(model)  # pyright: ignore[reportUnknownMemberType]
     except OSError as exc:
         raise GraphError(f"{path}: {exc.strerror}") from exc
@@ -95,12 +102,13 @@ def read_graph(path: Path) -> Graph:
     shapes.update({name: tuple(tensor.dims) for name, tensor in tensors.items()})
 
     # Old models list their weights as inputs too.
+    opset = next((item.version for item in model.opset_import if item.domain in ("", "ai.onnx")), 1)
     inputs = [info for info in graph.input if info.name not in tensors]
     ends = {info.name for info in inputs} | {info.name for info in graph.output}
     nodes = [
         _node(node, index, ends, shapes, tensors) for index, node in enumerate(graph.node) if node.op_type != "Constant"
     ]
-    return Graph(tuple(GraphInput(i.name, _shape(i), _dtype(i)) for i in inputs), tuple(nodes))
+    return Graph(tuple(GraphInput(i.name, _shape(i), _dtype(i)) for i in inputs), tuple(nodes), opset)
 
 
 def input_problems(expected: ModelInput, graph: Graph) -> list[str]:
@@ -118,7 +126,8 @@ def input_problems(expected: ModelInput, graph: Graph) -> list[str]:
     if not fits:
         problems.append(f"input.shape: manifest {_text(expected.shape)}, model {_text(actual.shape)}")
     if actual.dtype != expected.dtype:
-        problems.append(f"input.dtype: manifest {expected.dtype}, model {actual.dtype}")
+        hint = "; export in float32" if actual.dtype == "float16" else ""
+        problems.append(f"input.dtype: manifest {expected.dtype}, model {actual.dtype}{hint}")
     return problems
 
 

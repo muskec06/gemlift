@@ -104,6 +104,11 @@ class ToolchainError(Exception):
 
 
 class Backend(Protocol):
+    @property
+    def newest_opset(self) -> int:
+        """Newest version of the ONNX operators the vendor tools read."""
+        ...
+
     def support_report(self, graph: Graph) -> SupportReport: ...
 
     def vendor(self) -> VendorSet: ...

@@ -23,3 +23,10 @@
 - Run: `bash scripts/board-image-test.sh` (first run 10 to 20 minutes); expect `board-image-test: OK`.
 - Decision: D-051.
 - Open/problem: owner approval for patch 1; patch 2 waits for a board run.
+
+### phase-2/02 free input sizes, phase-5/01 third example — done (this commit)
+- What exists: `fix_input` in backends/tidl/worker.py; examples/mobilenet-v2 (100 of 100 nodes in emulation, correlation 0.97).
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
+- Decision: D-052, D-053. The owner said not to send the upstream patches for now.
+- Open/problem: artifacts compiled before get a new key.

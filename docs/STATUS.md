@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -77,11 +77,18 @@ Rules: CLAUDE.md → "Session routine".
 
 ## Handoff notes (last 3)
 
+### phase-2/02 follow-up: exports of current PyTorch — done (this commit)
+- What exists: `use_known_forms` in backends/tidl/worker.py; `_checked_graph` in cli.py (now also before `compile`); `newest_opset` in the backend interface; export section in docs/*/own-model.md.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run pytest -q tests/test_compile.py -k forms`.
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-056. Artifacts compiled before get a new key.
+- Open/problem: GlobalAveragePool over 56x56 stays on the CPU (one node in MobileNet v3 small).
+
 ### phase-2/02 follow-up: ten foreign models — done (this commit)
 - What exists: default `add_data_convert_ops: 3` in backends/tidl/compiler.py; `run_worker` writes the log while the tools run; `compile` names it; `model support` warns about Loop/If/Scan.
 - Next step will use: results/ of the first board run; the owner has no board at hand now.
 - Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml`.
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-055. Artifacts compiled before get a new key.
 - Open/problem: SSD models with `Loop` are refused by the vendor's compiler.
 
@@ -91,13 +98,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 88 and 97 of 100.
 - Decision: D-054.
 - Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.
-
-### phase-2/02 free input sizes, phase-5/01 third example — done (this commit)
-- What exists: `fix_input` in backends/tidl/worker.py; examples/mobilenet-v2 (100 of 100 nodes in emulation, correlation 0.97).
-- Next step will use: results/ of the first board run; the owner has no board at hand now.
-- Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
-- Decision: D-052, D-053. The owner said not to send the upstream patches for now.
-- Open/problem: artifacts compiled before get a new key.
 
 ## Tried and rejected
 - Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.

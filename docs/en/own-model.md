@@ -7,6 +7,38 @@ is YOLOX-nano from its authors' release: `examples/yolox-nano/gemlift.yaml`.
 > Compiling is tested on a PC. Nothing here has been tried on a real board yet;
 > see [STATUS](../STATUS.md).
 
+## Export from PyTorch
+
+```python
+torch.onnx.export(
+    model.eval(),
+    (torch.zeros(1, 3, 224, 224),),
+    "model.onnx",
+    input_names=["images"],
+    opset_version=18,
+    external_data=False,
+)
+```
+
+- `opset_version=18`: the default of current versions is 20; the vendor's tools
+  read up to 19.
+- `external_data=False`: otherwise the weights go to a second file, and gemlift
+  takes one.
+- Leave out `dynamic_shapes`: the accelerator needs fixed sizes.
+
+Tried with PyTorch 2.14. gemlift rewrites two forms this exporter uses and the
+compiler does not take: the mean over height and width, and `allowzero` in
+`Reshape`. The values stay the same. Before, MobileNet v3 fell into 11 parts with
+the CPU in between, now into two.
+
+| torchvision model | Nodes for the accelerator | Note |
+| --- | --- | --- |
+| ResNet-18 | 49 of 49 | |
+| LRASPP MobileNet v3 large (segmentation) | 146 of 146 | |
+| MobileNet v3 small | 121 of 122 | Useless in 8 bits (0 of 100 answers kept), 95 of 100 with `tensor_bits: 16` |
+
+The first two had random weights, so only the offload counts.
+
 ## 1. Describe it
 
 Copy `examples/yolox-nano/gemlift.yaml` to a folder of your own and change:
@@ -128,7 +160,7 @@ none has run on a board.
 | --- | --- | --- |
 | SqueezeNet 1.1 | 65 of 65 | 0.999 |
 | ResNet-18 | 49 of 49 | 0.991 |
-| ShuffleNet v2 | 172 of 173 | 0.989 |
+| ShuffleNet v2 | 174 of 174 | 0.990 |
 | EfficientNet-Lite4 | 180 of 180 | 0.988 |
 | Tiny YOLO v2 | 32 of 33 | 0.995 |
 | UltraFace RFB-320 | 159 of 160 | 0.998 |
