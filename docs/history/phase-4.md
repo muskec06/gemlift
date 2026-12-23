@@ -6,4 +6,3 @@
 - Run: `uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --version 1.0.0 --maintainer "Name <mail>"`
 - Decision: D-041 to D-043.
 - Open/problem: the clean install found two faults with Ubuntu's Pillow 9.0.1, both fixed. preprocess.py changed, so artifacts get a new key: compile again.
-

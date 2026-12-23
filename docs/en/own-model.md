@@ -71,7 +71,12 @@ tried:
 | `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, 36 of the 307 places kept; still not usable |
 | `tensor_bits: 16` | The compiler had not finished after 17 minutes |
 
-For such a model take a variant trained for accelerators, here YOLOX-nano-lite:
+This is not the rule for every model. MobileNet v2, a classification model, goes
+from a correlation of 0.75 to 0.97 with one scale per channel and to 0.996 with 16
+bits, and compiles in under two minutes: `examples/mobilenet-v2/gemlift.yaml`.
+Try them on your model first.
+
+If they do not help, take a variant trained for accelerators, here YOLOX-nano-lite:
 81 of 83 confident boxes are kept.
 
 For detection models that return boxes and labels, add the sections `detection`

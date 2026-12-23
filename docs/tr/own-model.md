@@ -71,7 +71,12 @@ bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
 | `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, 307 yerden 36'sı korunuyor; yine de kullanılamaz |
 | `tensor_bits: 16` | Derleyici 17 dakikada bitirmedi |
 
-Böyle bir modelde, hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
+Bu sonuç her model için geçerli değildir. Bir sınıflandırma modeli olan
+MobileNet v2'de korelasyon, kanal başına bir ölçekle 0,75'ten 0,97'ye, 16 bitle
+0,996'ya çıkar ve derleme iki dakikadan kısa sürer:
+`examples/mobilenet-v2/gemlift.yaml`. Önce bunları kendi modelinde dene.
+
+İşe yaramazsa hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
 karşılığı YOLOX-nano-lite: 83 emin kutunun 81'i korunur.
 
 Kutu ve etiket döndüren tespit modelleri için

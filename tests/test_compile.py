@@ -246,6 +246,38 @@ def test_real_compile(manifest: Path, real_vendor: Path) -> None:
     assert records[0]["key"] == records[1]["key"]
 
 
+def free_batch(manifest: Path) -> None:
+    """The model as PyTorch often exports it, with a free batch size."""
+    source = manifest.parent / "small.onnx"
+    model = onnx.load(str(source))
+    for info in (*model.graph.input, *model.graph.output):
+        info.type.tensor_type.shape.dim[0].dim_param = "batch"
+    onnx.save(onnx.shape_inference.infer_shapes(model), str(source))
+    data = yaml.safe_load(manifest.read_text(encoding="utf-8"))
+    data["source"]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
+    manifest.write_text(yaml.safe_dump(data), encoding="utf-8")
+    fetch_model(load_manifest(manifest), manifest.parent / "models")
+
+
+def test_free_batch_gets_the_manifests_size(manifest: Path) -> None:
+    free_batch(manifest)
+    model = onnx.load(str(manifest.parent / "small.onnx"))
+    assert model.graph.value_info[0].type.tensor_type.shape.dim[0].dim_param == "batch"
+    worker.fix_input(model.graph, {"name": "x", "shape": [1, 3, 32, 32]})
+    fixed = onnx.shape_inference.infer_shapes(model).graph
+    sizes = [[d.dim_value for d in i.type.tensor_type.shape.dim] for i in (*fixed.input, *fixed.value_info)]
+    assert sizes == [[1, 3, 32, 32], [1, 4, 32, 32]]
+    assert [d.dim_value for d in fixed.output[0].type.tensor_type.shape.dim] == [1, 4, 32, 32]
+
+
+@pytest.mark.slow
+def test_real_compile_with_free_batch(manifest: Path, real_vendor: Path) -> None:
+    free_batch(manifest)
+    code, output = compile_cli(manifest, real_vendor)
+    assert code == 0, output
+    assert "1 of 2 nodes for the accelerator" in output
+
+
 @pytest.mark.slow
 def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
     folder = manifest.parent / "images"

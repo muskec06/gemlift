@@ -117,8 +117,6 @@ def input_problems(expected: ModelInput, graph: Graph) -> list[str]:
     )
     if not fits:
         problems.append(f"input.shape: manifest {_text(expected.shape)}, model {_text(actual.shape)}")
-    elif None in actual.shape:
-        problems.append(f"input.shape: the model's shape {_text(actual.shape)} is not fixed; export with fixed sizes")
     if actual.dtype != expected.dtype:
         problems.append(f"input.dtype: manifest {expected.dtype}, model {actual.dtype}")
     return problems

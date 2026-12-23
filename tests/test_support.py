@@ -158,7 +158,10 @@ def test_input_problems(tmp_path: Path) -> None:
         "input.shape: manifest [1, 8], model [1, 8, 16, 16]",
         "input.dtype: manifest uint8, model float32",
     ]
-    assert "[?, 8, 16, 16] is not fixed" in input_problems(good, dynamic)[0]
+    assert input_problems(good, dynamic) == []  # the compiler gets the manifest's sizes
+    assert input_problems(good.model_copy(update={"shape": (1, 9, 16, 16)}), dynamic) == [
+        "input.shape: manifest [1, 9, 16, 16], model [?, 8, 16, 16]"
+    ]
 
 
 @pytest.mark.parametrize("content", [b"", b"not a model"])

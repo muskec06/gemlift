@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -77,6 +77,13 @@ Rules: CLAUDE.md → "Session routine".
 
 ## Handoff notes (last 3)
 
+### phase-2/02 free input sizes, phase-5/01 third example — done (this commit)
+- What exists: `fix_input` in backends/tidl/worker.py; examples/mobilenet-v2 (100 of 100 nodes in emulation, correlation 0.97).
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
+- Decision: D-052, D-053. The owner said not to send the upstream patches for now.
+- Open/problem: no accuracy command for classification yet; artifacts compiled before get a new key.
+
 ### phase-0/04 emulated board test, phase-5/02 patches — done (this commit)
 - What exists: scripts/board-image-test.sh (image in scripts/board-image/); docs/upstream/*.patch against t3gemstone/docs 986321e, nothing sent.
 - Next step will use: results/ of the first board run; the owner has no board at hand now.
@@ -92,14 +99,6 @@ Rules: CLAUDE.md → "Session routine".
 - `run`, `measure`, `accuracy` with `--sudo` ask for the board's password (`ask_password` in remote_run.py); doctor reads the image version from `checks.image_file`.
 - Photos stored sideways (EXIF) are turned (`open_upright` in preprocess.py); the application gives its results to the user who called sudo. Artifacts compiled before get a new key: compile again.
 - Decision: D-047, D-048 (replaces D-045), D-049.
-
-### phase-5/01-guides, 02-upstream-proposals, phase-6/01-interface-review — done (this commit)
-- What exists: docs/en, docs/tr, tests/test_guides.py, docs/upstream.md (nothing sent), docs/second-board.md; `compile` refuses an SDK the vendor release is not for (`sdk` in vendor.yaml).
-- Next step will use: results/ of the first board run.
-- Run: `uv run pytest -q tests/test_guides.py`
-- Board: docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
-- Decision: D-044 to D-046. `compile` warns under 0.95 correlation; a stopped gemlift now stops its container.
-- Open/problem: owner decisions open: upstream proposals, second board, camera version of the application.
 
 ## Tried and rejected
 - Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.

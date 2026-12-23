@@ -34,7 +34,9 @@ def compile_model(config: "dict[str, Any]") -> "dict[str, Any]":
     onnx: Any = importlib.import_module("onnx")
     runtime: Any = importlib.import_module("onnxruntime")
     # The compiler needs the shape of every tensor inside the model file.
-    onnx.save(onnx.shape_inference.infer_shapes(onnx.load(SOURCE)), MODEL)
+    model = onnx.load(SOURCE)
+    fix_input(model.graph, config["input"])
+    onnx.save(onnx.shape_inference.infer_shapes(model), MODEL)
     ARTIFACTS.mkdir()
     options = {
         "tidl_tools_path": os.environ["TIDL_TOOLS_PATH"],
@@ -49,6 +51,21 @@ def compile_model(config: "dict[str, Any]") -> "dict[str, Any]":
     del session  # writes the last files
     shutil.rmtree(ARTIFACTS / "tempDir", ignore_errors=True)
     return _offload()
+
+
+def fix_input(graph: Any, wanted: "dict[str, Any]") -> None:
+    """Give an input exported with a free size, mostly the batch, the manifest's: the compiler takes no free sizes."""
+    dims = next(info for info in graph.input if info.name == wanted["name"]).type.tensor_type.shape.dim
+    if all(dim.dim_value > 0 for dim in dims):
+        return
+    for dim, size in zip(dims, wanted["shape"], strict=True):
+        if dim.dim_value <= 0:
+            dim.dim_value = size
+    del graph.value_info[:]  # sizes derived from the free one; computed again by the caller
+    for info in graph.output:
+        for dim in info.type.tensor_type.shape.dim:
+            if dim.dim_value <= 0:
+                dim.Clear()
 
 
 def emulate(config: "dict[str, Any]") -> "dict[str, Any]":

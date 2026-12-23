@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+# MobileNet v2 from the ONNX model zoo (ImageNet, 1000 classes).
+name: mobilenet-v2
+task: classification
+format: onnx
+source:
+  url: https://media.githubusercontent.com/media/onnx/models/main/validated/vision/classification/mobilenet/model/mobilenetv2-12.onnx
+  sha256: c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5
+  license: Apache-2.0  # license of the ONNX model zoo
+input:
+  name: input
+  shape: [1, 3, 224, 224]
+  dtype: float32
+preprocessing:  # ImageNet's mean and deviation, for pixels 0..255
+  mean: [123.675, 116.28, 103.53]
+  scale: [0.017125, 0.017507, 0.017429]
+  color_order: RGB
+  resize: stretch
+target:
+  board: t3-gem-o1
+  sdk: "11.0"
+calibration_set: ../datasets/coco-calibration.yaml
+compile:
+  options:
+    # One scale per channel: correlation 0.97 with the CPU instead of 0.75 with one per layer.
+    advanced_options:quantization_scale_type: 4

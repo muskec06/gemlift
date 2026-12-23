@@ -110,7 +110,7 @@ def test_folder_order_and_digest(tmp_path: Path) -> None:
     assert digest(paths) != digest(paths[::-1])
 
 
-@pytest.mark.parametrize("name", ["yolox-nano", "yolox-nano-lite"])
+@pytest.mark.parametrize("name", ["mobilenet-v2", "yolox-nano", "yolox-nano-lite"])
 def test_examples_name_a_set(name: str) -> None:
     path = ROOT / "examples" / name / "gemlift.yaml"
     manifest = load_manifest(path)
