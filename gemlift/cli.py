@@ -342,6 +342,7 @@ def _compile_text(done: Compiled) -> str:
             lines.append(f"  output '{output.name}': {value}")
         if any((output.correlation or 0) < LOW_CORRELATION for output in result.emulation):
             lines.append(f"warning: under {LOW_CORRELATION}; the compiled model may be useless, check its answers")
+            lines.append("  settings to try: 'Check the answers' in docs/en/own-model.md")
     if done.record["calibration"].startswith("random:"):
         lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
     return "\n".join(lines)

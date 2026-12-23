@@ -17,6 +17,11 @@ git -C /srv/origin.git branch -f main HEAD
 git -C /srv/origin.git symbolic-ref HEAD refs/heads/main
 chown -R gemstone /srv/origin.git
 
+deployed=/home/gemstone/$(PYTHONPATH=/repo python3 -c "from gemlift.onboard.board_test import DEPLOYED; print(DEPLOYED)")
+if [ -d /models ]; then
+  mkdir -p "$deployed" && cp -r /models/. "$deployed" && chown -R gemstone /home/gemstone
+fi
+
 cat > /tmp/steps.sh <<'STEPS'
 cd ~ && git clone -q /srv/origin.git gemlift && cd gemlift
 git config user.name Test && git config user.email test@example.com
@@ -24,7 +29,7 @@ bash scripts/board-test.sh --push --sudo
 STEPS
 echo "== board-test.sh --push --sudo"
 # sudo reads the password from the terminal that `script` makes.
-(sleep 10; echo t3; sleep 45) | su gemstone -c 'script -qec "bash /tmp/steps.sh" /dev/null' > /tmp/log.txt || true
+(sleep 10; echo t3; sleep $((45 + 25 * $(find /models -name artifact.json 2>/dev/null | wc -l)))) | su gemstone -c 'script -qec "bash /tmp/steps.sh" /dev/null' > /tmp/log.txt || true
 cat /tmp/log.txt
 echo "== checks"
 cd /repo && PYTHONPATH=/repo python3 scripts/board-image/checks.py /tmp/log.txt /home/gemstone/gemlift/results

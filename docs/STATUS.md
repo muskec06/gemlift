@@ -83,6 +83,7 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run pytest -q tests/test_compile.py -k forms`.
 - Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-056. Artifacts compiled before get a new key.
+- Checked later: four models with the new defaults load in the board's own runtime under emulation, up to `/dev/mem`: `bash scripts/board-image-test.sh artifacts/<name>/<key> ...`. A fresh clone gives the same key.
 - Open/problem: GlobalAveragePool over 56x56 stays on the CPU (one node in MobileNet v3 small).
 
 ### phase-2/02 follow-up: ten foreign models — done (this commit)

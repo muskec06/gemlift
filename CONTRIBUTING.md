@@ -14,6 +14,7 @@
 bash scripts/board-image-test.sh
 ```
 
+(add folders of compiled models, `artifacts/<name>/<key>`, to load them too)
 runs the committed on-board code with the board's real packages in an emulated
 arm64 container (Docker and qemu-user-static; the first run downloads about
 1.8 GB). Run it after changes to `gemlift/onboard/`, `board_runtime.py`, a board
