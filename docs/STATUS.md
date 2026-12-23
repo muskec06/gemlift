@@ -27,7 +27,8 @@ Rules: CLAUDE.md → "Session routine".
 | [01a-vendor-pinning](steps/phase-1/01a-vendor-pinning.md) | done |
 | [01b-vendor-container](steps/phase-1/01b-vendor-container.md) | done |
 | [02-support-report](steps/phase-1/02-support-report.md) | done |
-| [03-compile-sample](steps/phase-1/03-compile-sample.md) | pending |
+| [03a-compile-command](steps/phase-1/03a-compile-command.md) | pending |
+| [03b-calibration-images](steps/phase-1/03b-calibration-images.md) | pending |
 | [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | pending |
 | [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
