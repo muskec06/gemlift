@@ -32,6 +32,7 @@ from gemlift.model.images import digest, fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
+from gemlift.package import PackageError, build, package_name
 from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
@@ -202,7 +203,16 @@ def accuracy_command(
             run = run_on_pc(folder, test.images, target, place.value, vendor_dir)
         report = make_report(run, score_outputs(test, target), digest(test.images), current_commit())
         path = write_report(report, target)
-    except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, LabelError, OSError) as exc:
+    except (
+        SchemaError,
+        ArtifactError,
+        DeployError,
+        FetchError,
+        ToolchainError,
+        LabelError,
+        OSError,
+        ValueError,
+    ) as exc:
         _fail(exc)
     typer.echo(f"{report_text(report)}\nreport: {path}")
 
@@ -229,6 +239,25 @@ def compare_command(
     typer.echo(comparison_text(rows, report, reference))
     if not passed(rows):
         raise typer.Exit(1)
+
+
+@app.command("package")
+def package_command(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    version: str = typer.Option(..., help="Version of the package, for example 1.0.0."),
+    maintainer: str = typer.Option(..., help="Written into the package: 'Name <e-mail>'."),
+    out: Path = typer.Option(Path("out"), help="Output folder."),
+) -> None:
+    """Build a .deb with the compiled model and an application that finds objects in images."""
+    try:
+        model = load_manifest(manifest)
+        path = build(model, folder, version, maintainer, out)
+    except (SchemaError, ArtifactError, PackageError, OSError) as exc:
+        _fail(exc)
+    typer.echo(f"{path}: {path.stat().st_size / 1e6:.1f} MB")
+    typer.echo(f"on the board: sudo apt install ./{path.name}, then {package_name(model.name)} --help")
+    typer.echo(f"contains the model, license {model.source.license}: check it before you pass the package on")
 
 
 def _new_folder(out: Path, artifact: Path) -> Path:

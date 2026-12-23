@@ -101,3 +101,9 @@
 - Run: `uv run gemlift run artifacts/<name>/<key> --host <board> --image a.jpg`
 - Decision: D-035.
 - Open/problem: tested against a stand-in ssh and ONNX Runtime; never on the board.
+
+### phase-2/04-board-test-models — done (this commit)
+- What exists: `run_models(deployed, sudo, root)` in gemlift/onboard/board_test.py, `board-test.sh --sudo`, 300 s limit per model in launch.py, summary.json fields `items` (was `doctor`) and `runs`.
+- Next step will use: `model ...` lines of summary.txt.
+- Board: docs/board-setup.md once, deploy yolox-nano-lite from the PC, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK`, `board-test: OK` and a line `ok model yolox-nano-lite/... as root: accelerator`.
+- Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.

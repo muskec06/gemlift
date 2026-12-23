@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import shutil
 from pathlib import Path
 
 import numpy
@@ -109,6 +110,12 @@ def test_board_test_runs_deployed_models(model: Path, board: Path, home: Path, t
     sudo = tmp_path / "bin" / "sudo"
     sudo.write_text('#!/bin/sh\nexec "$@"\n')
     sudo.chmod(0o755)
+    shutil.copytree(model, board / "usr/lib/gemlift-small/model")
+    assert [item.name.split()[1] for item in run_models(deployed, False, board)[0]] == [
+        "small/abc",
+        "gemlift-small/model",
+    ]
+    shutil.rmtree(board / "usr/lib/gemlift-small")
     items, records = run_models(deployed, True, board)
     assert [(item.status, item.value) for item in items] == [
         ("ok", "accelerator (node runs: 1 accelerator, 0 cpu)")

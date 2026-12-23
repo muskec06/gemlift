@@ -2,8 +2,8 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 """Image file to model input, as the manifest's preprocessing section says.
 
-Runs in the compile container and needs only numpy and Pillow, so it imports
-nothing else from gemlift.
+Runs in the compile container and on the board too, and needs only numpy and
+Pillow, so it imports nothing else from gemlift.
 """
 
 import importlib
@@ -16,7 +16,7 @@ def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]
     numpy: Any = importlib.import_module("numpy")
     pillow: Any = importlib.import_module("PIL.Image")
     _, channels, height, width = spec["shape"]
-    bilinear = pillow.Resampling.BILINEAR
+    bilinear = pillow.BILINEAR  # not Resampling.BILINEAR: Ubuntu 22.04 has Pillow 9.0
     with pillow.open(path) as file:
         image = file.convert("L" if channels == 1 else "RGB")
     if preprocessing["resize"] == "letterbox":

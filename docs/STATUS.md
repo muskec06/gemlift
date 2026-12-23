@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** waits for the owner: the board run (command in the 2/04 note below or in docs/board-setup.md) for the gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md); and what application phase 4 packages.
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-4/04-phase4-gate](steps/phase-4/04-phase4-gate.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 3 interim](reports/2026-12-23-phase-3-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -51,7 +51,23 @@ Rules: CLAUDE.md → "Session routine".
 | [03-baseline](steps/phase-3/03-baseline.md) | done |
 | [04-phase3-gate](steps/phase-3/04-phase3-gate.md) | pending |
 
+## Phase 4 — Package (started ahead of the earlier gates)
+
+| Step | State |
+| --- | --- |
+| [01-detect-app](steps/phase-4/01-detect-app.md) | done |
+| [02-deb-builder](steps/phase-4/02-deb-builder.md) | done |
+| [03-install-test](steps/phase-4/03-install-test.md) | done |
+| [04-phase4-gate](steps/phase-4/04-phase4-gate.md) | pending |
+
 ## Handoff notes (last 3)
+
+### phase-4/01-detect-app, 02-deb-builder, 03-install-test — done (this commit)
+- What exists: gemlift/apps/detect.py, gemlift/boxes.py (moved out of accuracy.py), gemlift/package.py (`build`), CLI `package`, `slow` test in ubuntu:22.04; board-test also runs models of installed gemlift packages.
+- Next step will use: `/usr/bin/gemlift-<name> <images> --draw --out <folder>`.
+- Run: `uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --version 1.0.0 --maintainer "Name <mail>"`
+- Decision: D-041 to D-043.
+- Open/problem: the clean install found two faults with Ubuntu's Pillow 9.0.1, both fixed. preprocess.py changed, so artifacts get a new key: compile again.
 
 ### phase-3/02-labelled-set and 03-baseline — done (this commit)
 - What exists: gemlift/accuracy.py (`evaluate`, `read_coco`, `read_boxes_labels`), scoring.py (`load_test`, `run_on_pc`, `score_outputs`), baseline.py (`compare`, `write_baseline`), backends/tidl/predict.py, manifest section `detection`, CLI `accuracy` and `compare`.
@@ -67,12 +83,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift measure artifacts/<name>/<key> --host <board> --runs 50 --sudo`
 - Decision: D-037.
 - Open/problem: `measure --sudo` over SSH needs passwordless sudo on the board; if that is not set, use the board test for now. No real latency exists yet.
-
-### phase-2/04-board-test-models — done (this commit)
-- What exists: `run_models(deployed, sudo, root)` in gemlift/onboard/board_test.py, `board-test.sh --sudo`, 300 s limit per model in launch.py, summary.json fields `items` (was `doctor`) and `runs`.
-- Next step will use: `model ...` lines of summary.txt.
-- Board: docs/board-setup.md once, deploy yolox-nano-lite from the PC, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK`, `board-test: OK` and a line `ok model yolox-nano-lite/... as root: accelerator`.
-- Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.
 
 ## Tried and rejected
 - YOLOX-nano in 16 bit with 20 images, to explain its 0.803 correlation: not finished after 17 minutes, stopped. Try 5 images first.

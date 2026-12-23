@@ -55,14 +55,20 @@ class Remote:
         return result.stdout
 
 
-def code_archive(board: str) -> bytes:
-    """gemlift's on-board code, the board's backend runtime and the profiles; the same bytes for the same files."""
+def onboard_files(board: str) -> dict[str, Path]:
+    """gemlift's on-board code, the board's backend runtime and the profiles, by path below a library folder."""
     files = {f"gemlift/onboard/{path.name}": path for path in (PACKAGE / "onboard").glob("*.py")}
     backend = load_profile(board).accelerator.backend
     files[f"gemlift/backends/{backend}/{RUNTIME_NAME}"] = get_backend(backend).board_runtime()
     files["gemlift/__init__.py"] = PACKAGE / "__init__.py"
     for path in boards_dir().glob(f"*/{PROFILE_NAME}"):
         files[f"gemlift/_boards/{path.parent.name}/{PROFILE_NAME}"] = path
+    return files
+
+
+def code_archive(board: str) -> bytes:
+    """The same bytes for the same files."""
+    files = onboard_files(board)
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as archive:
         for name in sorted(files):

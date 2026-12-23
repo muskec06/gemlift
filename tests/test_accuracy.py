@@ -8,7 +8,8 @@ from pathlib import Path
 import numpy
 import pytest
 
-from gemlift.accuracy import Box, Found, LabelError, Truth, evaluate, read_boxes_labels, read_coco
+from gemlift.accuracy import LabelError, Truth, evaluate, read_coco
+from gemlift.boxes import Box, Found, read_boxes_labels
 
 # pycocotools 2.x (COCOeval, bbox) on the data of made_up().
 REF_50 = 0.5390539053905391
@@ -58,7 +59,7 @@ def test_outputs_back_in_image_pixels() -> None:
     assert found[0].box[:4] == pytest.approx((0, 0, 100, 50))
     stretched = read_boxes_labels([boxes, labels], (200, 100), [1, 3, 80, 80], False, 0.45)
     assert stretched[0].box[:4] == pytest.approx((0, 0, 100, 25))
-    with pytest.raises(LabelError, match="not boxes"):
+    with pytest.raises(ValueError, match="not boxes"):
         read_boxes_labels([boxes], (200, 100), [1, 3, 80, 80], True, 0.45)
 
 

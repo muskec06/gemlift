@@ -9,9 +9,10 @@ from typing import Any, Literal
 
 import numpy as np
 
-from gemlift.accuracy import Found, LabelError, Labels, accuracy_measurements, evaluate, read_boxes_labels, read_coco
+from gemlift.accuracy import LabelError, Labels, accuracy_measurements, evaluate, read_coco
 from gemlift.backends import get_backend
 from gemlift.board import load_profile
+from gemlift.boxes import Found, read_boxes_labels
 from gemlift.model.images import image_paths, label_file
 from gemlift.model.manifest import DetectionOutput, load_manifest
 from gemlift.onboard.artifact import read_record

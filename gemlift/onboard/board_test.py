@@ -19,6 +19,7 @@ from gemlift.onboard.launch import RunError, launch
 MAX_LINES = 20
 DEPLOYED = ".gemlift/artifacts"  # in the home folder, see gemlift/deploy.py
 ORDER = ("fail", "warn", "unknown")
+INSTALLED = "usr/lib/gemlift-*/model"  # see gemlift/package.py
 MODEL = "model "
 MAX_MODELS = 6
 MAX_REASON = 200
@@ -30,11 +31,12 @@ def verdict(items: "list[Item]") -> str:
 
 
 def run_models(deployed: Path, sudo: bool, root: Path = Path("/")) -> "tuple[list[Item], list[dict[str, Any]]]":
-    """Run every deployed model once with random input: as this user, with `sudo` also as root.
+    """Run every deployed or installed model once with random input: as this user, with `sudo` also as root.
 
     A normal user may lack access to the accelerator, so only a failure as root is a FAIL.
     """
     folders = sorted(path.parent for path in deployed.glob(f"*/*/{ARTIFACT}") if path.parent.suffix != ".part")
+    folders += sorted(path.parent for path in root.glob(f"{INSTALLED}/{ARTIFACT}"))
     if not folders:
         return [Item("models", "", "unknown", "none deployed, nothing run; see docs/board-setup.md")], []
     items: list[Item] = []

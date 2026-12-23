@@ -60,6 +60,8 @@ class DetectionOutput(Strict):
     """Two outputs: boxes [n, x1 y1 x2 y2 score] in input pixels and labels [n]."""
     nms_iou: float = Field(gt=0, le=1)
     """Boxes of one class that overlap more than this count as one."""
+    classes: tuple[str, ...] = ()
+    """Name of each label, in order."""
 
 
 class ModelInput(Strict):

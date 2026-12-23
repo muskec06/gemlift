@@ -14,7 +14,7 @@ deploy it, measure it on the board and package it — one command per stage.
 | Compile | `gemlift vendor fetch`, `compile` (available) | accelerator artifacts built in a pinned vendor container |
 | Deploy | `gemlift deploy`, `run` (available, not yet tried on the board) | model and runner on the board over SSH, outputs back, with the place it ran |
 | Measure | `gemlift measure`, `accuracy`, `compare` (available, not yet tried on the board) | latency, accuracy and comparison with a baseline, with proof the accelerator was used |
-| Package | `gemlift package` | a .deb with model and application |
+| Package | `gemlift package` (available, not yet tried on the board) | a .deb with the model and an application that finds objects in images |
 
 gemlift wraps the Texas Instruments tools; it does not replace them and does
 not redistribute them. OS images are the job of the official
