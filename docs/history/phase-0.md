@@ -5,3 +5,10 @@
 - Next step will use: docs/PROJECT.md section 4 facts, to be confirmed.
 - Run: `bash scripts/setup.sh && bash scripts/check.sh`
 - Decision: D-001 to D-011 from planning.
+
+### 01-ecosystem-survey — done (16ba620)
+- What exists: docs/ecosystem.md (overlap tables, versions, what is left for gemlift); PROJECT.md section 4 facts marked.
+- Next step will use: package names `t3-gem-o1-edgeai`, `t3-edgeai-firmware`; env file `/opt/t3-edgeai-env`; SDK 11_00_00.
+- Run: read docs/ecosystem.md
+- Decision: D-012 (edgeai-tidl-tools 11_00_06_00, not TIDLRunner), D-013 (vendor downloads on the owner's PC).
+- Open/problem: TIDLRunner overlaps phases 1 and 3 from SDK 11.1 on; the project's reason stands while the board is on 11.0.
