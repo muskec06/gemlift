@@ -9,8 +9,11 @@ from typing import NoReturn
 import typer
 
 from gemlift import __version__
+from gemlift.backends import Status, SupportReport, get_backend
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.model import FetchError, fetch_model, load_manifest
+from gemlift.model.fetch import fetched_model
+from gemlift.model.graph import GraphError, input_problems, read_graph
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.schema import SchemaError
@@ -118,3 +121,37 @@ def model_fetch(
     except (SchemaError, FetchError) as exc:
         _fail(exc)
     typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
+
+
+@model_app.command("support")
+def model_support(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
+    models_dir: Path = typer.Option(Path("models"), help="Download folder."),
+    as_json: bool = typer.Option(False, "--json", help="Print every node as JSON."),
+) -> None:
+    """Which operators are expected on the accelerator, before compiling."""
+    try:
+        model = load_manifest(manifest)
+        graph = read_graph(fetched_model(model, models_dir))
+        if problems := input_problems(model.input, graph):
+            raise SchemaError(manifest, problems)
+    except (SchemaError, FetchError, GraphError) as exc:
+        _fail(exc)
+    report = get_backend(load_profile(model.target.board).accelerator.backend).support_report(graph)
+    if as_json:
+        typer.echo(report.model_dump_json(indent=2))
+    else:
+        typer.echo(_support_text(f"{model.name} on {model.target.board}", report))
+
+
+def _support_text(title: str, report: SupportReport) -> str:
+    counts = ", ".join(f"{report.count(status)} {status.value}" for status in Status)
+    lines = [
+        f"{title} ({report.backend} {report.release}): expected, not verified",
+        f"{len(report.nodes)} nodes: {counts}",
+    ]
+    lines.append("operators: " + ", ".join(f"{op} {count}" for op, count in report.operators()))
+    for status, op, reason, names in report.groups():
+        lines.append(f"{status.value:<9} {op} x{len(names)}: {reason}")
+        lines.append(f"          {', '.join(names)}")
+    return "\n".join(lines)

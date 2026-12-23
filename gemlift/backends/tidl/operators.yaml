@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+# ONNX operators per the vendor documentation named in "source" (read
+# 2026-12-23). An operator listed nowhere here runs on the CPU. The limits on
+# how an operator may be used are in support.py.
+release: "11_00_06_00"
+source: https://github.com/TexasInstruments/edgeai-tidl-tools/blob/11_00_06_00/docs/supported_ops_rts_versions.md
+supported:
+  [Abs, Acos, Add, ArgMax, Asin, Asinh, Atan, AveragePool, BatchNormalization,
+   Clip, Concat, Conv, ConvTranspose, Cos, Cosh, DeformConv, DepthToSpace,
+   DequantizeLinear, Div, Elu, Exp, Flatten, Floor, Gather, Gemm,
+   GlobalAveragePool, GridSample, HardSigmoid, HardSwish,
+   InstanceNormalization, LayerNormalization, LeakyRelu, Log, MatMul, Max,
+   MaxPool, Mish, Mul, Neg, PRelu, Pad, Pow, QuantizeLinear, ReduceMax,
+   ReduceMin, Relu, Reshape, Resize, ScatterElements, ScatterND, Sigmoid, Sin,
+   Sinh, Slice, Softmax, SpaceToDepth, Split, Sqrt, Squeeze, Sub, Sum, Tan,
+   Tanh, TopK, Transpose, Unsqueeze, Upsample]
+fused_only: [Dropout, Erf, Identity, ReduceMean]
+terminal_only: [Cast]

@@ -32,10 +32,24 @@ def file_sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
+def model_path(manifest: ModelManifest, models_dir: Path) -> Path:
+    return models_dir / manifest.name / manifest.source.filename
+
+
+def fetched_model(manifest: ModelManifest, models_dir: Path) -> Path:
+    """Path of the verified local copy; FetchError if it is absent or not the right file."""
+    path = model_path(manifest, models_dir)
+    if not path.is_file():
+        raise FetchError(f"{path} not found; run 'gemlift model fetch' first")
+    if file_sha256(path) != manifest.source.sha256:
+        raise FetchError(f"{path} does not match the manifest's SHA256; run 'gemlift model fetch' again")
+    return path
+
+
 def fetch_model(manifest: ModelManifest, models_dir: Path) -> FetchResult:
     """Put the verified model at <models_dir>/<name>/<file>. An unverified file never gets that name."""
     source = manifest.source
-    target = models_dir / manifest.name / source.filename
+    target = model_path(manifest, models_dir)
     if target.is_file() and file_sha256(target) == source.sha256:
         return FetchResult(target, downloaded=False)
     target.parent.mkdir(parents=True, exist_ok=True)

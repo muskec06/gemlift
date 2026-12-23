@@ -10,7 +10,7 @@ deploy it, measure it on the board and package it — one command per stage.
 
 | Stage | Command (planned) | What you get |
 | --- | --- | --- |
-| Check | `gemlift model check` | manifest validated, unsupported operators listed before compile |
+| Check | `gemlift model check`, `fetch`, `support` (available) | manifest validated, model verified, operators that may stay on the CPU listed before compile |
 | Compile | `gemlift compile` | accelerator artifacts built in a pinned vendor container |
 | Deploy | `gemlift deploy` | model and runner on the board over SSH |
 | Measure | `gemlift measure` | latency and accuracy, with proof the accelerator was used |
