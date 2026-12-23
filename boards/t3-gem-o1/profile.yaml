@@ -27,6 +27,7 @@ checks:
     - arm-tidl-j722s
     - t3-onnxruntime
   env_file: /opt/t3-edgeai-env
+  image_file: /etc/issue.net
   libraries:
     - libvx_tidl_rt.so
     - libtidl_onnxrt_EP.so

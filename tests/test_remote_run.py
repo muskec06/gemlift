@@ -91,12 +91,39 @@ def test_reason_reaches_the_pc(model: Path, board: Path, tmp_path: Path) -> None
 
 def test_sudo_only_when_asked(model: Path, board: Path, tmp_path: Path) -> None:
     sudo = tmp_path / "bin" / "sudo"
-    sudo.write_text(f'#!/bin/sh\ntouch {tmp_path}/used\nexec "$@"\n')
+    sudo.write_text(f'#!/bin/sh\ntouch {tmp_path}/used\n[ "$1" != -n ] || shift\nexec "$@"\n')
     sudo.chmod(0o755)
     run_on_board(model, REMOTE, [], tmp_path / "out", root=str(board))
     assert not (tmp_path / "used").exists()
     run_on_board(model, REMOTE, [], tmp_path / "out", sudo=True, root=str(board))
     assert (tmp_path / "used").exists()
+
+
+def test_sudo_with_a_password(model: Path, board: Path, tmp_path: Path) -> None:
+    """As on T3's image. The password goes to sudo's standard input, never into an argument or a file."""
+    sudo = tmp_path / "bin" / "sudo"
+    sudo.write_text(
+        f"""#!/bin/sh
+[ "$1" = -S ] || exit 1
+echo "$@" >> {tmp_path}/arguments
+shift 3; read -r given; [ "$given" = "pa ss\\'" ] || {{ echo "sudo: 1 incorrect password attempt" >&2; exit 1; }}
+exec "$@"
+"""
+    )
+    sudo.chmod(0o755)
+    with pytest.raises(DeployError, match="sudo on board wants a password"):
+        run_on_board(model, REMOTE, [], tmp_path / "out", sudo=True, root=str(board))
+    with pytest.raises(DeployError, match="incorrect password"):
+        run_on_board(model, REMOTE, [], tmp_path / "out", sudo=True, root=str(board), ask_password=lambda: "no")
+    image = tmp_path / "dog.png"
+    Image.new("RGB", (4, 4), (1, 1, 1)).save(image)
+    secret = "pa ss\\'"
+    record = run_on_board(
+        model, REMOTE, [image], tmp_path / "out", sudo=True, root=str(board), ask_password=lambda: secret
+    )
+    assert (record["ran_on"], record["input"]) == ("accelerator", "files")
+    files = [path for path in tmp_path.rglob("*") if path.is_file() and path != sudo]
+    assert files and not [path for path in files if b"pa ss" in path.read_bytes()]
 
 
 def test_cli_on_a_pc_says_why(model: Path) -> None:

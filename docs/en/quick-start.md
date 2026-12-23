@@ -59,13 +59,19 @@ uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-na
 
 `192.168.7.2` is the board's address over the USB cable. Use `--host` for another one.
 
+Once, so that the board does not ask for your login password at every step:
+
+```bash
+ssh-copy-id gemstone@192.168.7.2
+```
+
 ```bash
 uv run gemlift run artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo
 ```
 
 The line `ran on:` must say `accelerator`. `--sudo` is there because T3
-documents that only root reaches the accelerator; it needs sudo without a
-password on the board.
+documents that only root reaches the accelerator. gemlift asks for the password
+of the board's user and gives it to sudo there; it stores it nowhere.
 
 ```bash
 uv run gemlift measure artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo

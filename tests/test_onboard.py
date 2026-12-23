@@ -228,3 +228,12 @@ def test_script_needs_a_name_for_an_unknown_board(clone: Clone, board: Path) -> 
     code, lines = clone.board_test("--board", "t3-gem-o1")
     assert code == 0
     assert any("profile expects Gemstone O1" in line for line in lines)
+
+
+def test_image_version_from_the_profiles_file(board: Path) -> None:
+    release = 'PRETTY_NAME="Ubuntu 22.04.5 LTS"\n'
+    write(board, "etc/os-release", release)
+    write(board, "etc/issue.net", "Ubuntu 22.04.5 LTS\n")
+    assert run(board)["image"].status == "unknown"
+    write(board, "etc/issue.net", "Gemstone minimal:v2026.11\n")
+    assert run(board)["image"].value == "Gemstone minimal:v2026.11"

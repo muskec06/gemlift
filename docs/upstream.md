@@ -17,8 +17,11 @@ The example calls `load_delegate('/usr/lib/libtidl_tfl_delegate.so')` without
 options. TI's own example for this SDK passes the folder with the compiled
 files (`artifacts_folder`) as a delegate option
 ([tflrt_delegate.py](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/11_00_06_00/examples/osrt_python/tfl/tflrt_delegate.py)).
-Without it the delegate cannot know which compiled model to use. We have not
-seen what happens on the board in that case. Suggested:
+Without it the example cannot run. Tried on 2026-12-23 with the board's own
+packages (`t3-gem-o1-edgeai` 11.0-3) in an arm64 emulation: the library prints
+`ERROR : Please provide artifacts folders path ... exiting` and ends the whole
+program, so the example's `except` never gets to run on the CPU either. With the
+folder the delegate loads. Suggested:
 
 ```python
 delegate = load_delegate(
@@ -62,5 +65,5 @@ two C7x cores under `/sys/class/remoteproc`, with the expected output.
 
 TI's compatibility table pairs each SDK with its own tools version, and T3's
 first challenge names files tied to one SDK version as a pain point
-(docs/PROJECT.md section 1). Suggested: one sentence with the version of the current
-image, and the matching tag of edgeai-tidl-tools from TI's compatibility table.
+(docs/PROJECT.md section 1). The environment file of package 11.0-3 says `11_00_00`. Suggested: one
+sentence with that version, and the matching tag of edgeai-tidl-tools from TI's compatibility table.

@@ -47,8 +47,11 @@ def launch(
     root: Path = Path("/"),
     repeat: int = 0,
     warmup: int = 5,
+    password: "str | None" = None,
 ) -> "dict[str, Any]":
-    """run.json's content. Everything the vendor libraries print goes to log.txt in `out`."""
+    """run.json's content. `password` is for sudo; without it sudo asks on the terminal.
+
+    Everything the vendor libraries print goes to log.txt in `out`."""
     board = str(read_record(folder)["board"])
     env_file = text_at(read_profile(boards_dir() / board / PROFILE_NAME), "checks", "env_file")
     lib = Path(__file__).resolve().parents[2]
@@ -58,7 +61,10 @@ def launch(
     if inputs is not None:
         command += ["--inputs", str(inputs.resolve())]
     with (out / LOG).open("w", encoding="utf-8") as log:
-        result = subprocess.run([*(["sudo"] if sudo else []), *command], stdout=log, stderr=subprocess.PIPE)
+        if sudo:
+            command = ["sudo", *([] if password is None else ["-S", "-p", ""]), *command]
+        given = None if password is None else f"{password}\n".encode()
+        result = subprocess.run(command, input=given, stdout=log, stderr=subprocess.PIPE)
         errors = result.stderr.decode(errors="replace")
         log.write(errors)
     if result.returncode == TIMED_OUT:
@@ -79,12 +85,14 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--inputs", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--sudo", action="store_true")
+    parser.add_argument("--password-stdin", action="store_true", help="read the password for sudo from standard input")
     parser.add_argument("--repeat", type=int, default=0)
     parser.add_argument("--warmup", type=int, default=5)
     parser.add_argument("--root", type=Path, default=Path("/"), help="another file system root, for tests")
     args = parser.parse_args(argv)
     try:
-        launch(args.folder, args.out, args.inputs, args.sudo, args.root, args.repeat, args.warmup)
+        password = sys.stdin.readline().rstrip("\n") if args.password_stdin else None
+        launch(args.folder, args.out, args.inputs, args.sudo, args.root, args.repeat, args.warmup, password)
     except (ArtifactError, RunError) as exc:
         print(exc, file=sys.stderr)
         return 1

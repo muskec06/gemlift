@@ -5,6 +5,7 @@
 import json
 import signal
 import sys
+from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -138,20 +139,29 @@ def deploy_command(
     typer.echo(f"{remote.user}@{remote.host}: {'deployed and verified' if sent else 'already there, files verified'}")
 
 
+def _ask(remote: Remote) -> "Callable[[], str]":
+    def ask() -> str:
+        if not sys.stdin.isatty():
+            raise DeployError(f"sudo on {remote.host} wants a password; start gemlift in a terminal")
+        return str(typer.prompt(f"sudo password of {remote.user} on {remote.host}", hide_input=True))
+
+    return ask
+
+
 @app.command("run")
 def run_command(
     folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
     image: list[Path] = typer.Option([], help="Image to run on; repeat for more. Default: random input."),
     host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
     user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
-    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
     out: Path = typer.Option(Path("out"), help="Outputs go to a new folder in here."),
 ) -> None:
     """Run a compiled model on the board and say where it ran. Deploys it first if needed."""
     target = _new_folder(out, folder)
     try:
         remote = _remote(read_record(folder)["board"], host, user)
-        record = run_on_board(folder, remote, image, target, sudo)
+        record = run_on_board(folder, remote, image, target, sudo, ask_password=_ask(remote))
     except (SchemaError, ArtifactError, DeployError, OSError) as exc:  # OSError: an unreadable image
         _fail(exc)
     nodes = record["node_runs"]
@@ -171,7 +181,7 @@ def measure_command(
     warmup: int = typer.Option(5, min=0, help="Runs before them, not counted."),
     host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
     user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
-    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
     out: Path = typer.Option(Path("out"), help="The report goes to a new folder in here."),
 ) -> None:
     """Measure latency and memory of a compiled model on the board."""
@@ -179,7 +189,9 @@ def measure_command(
     try:
         remote = _remote(read_record(folder)["board"], host, user)
         images = [image] if image else []
-        record = run_on_board(folder, remote, images, target, sudo, repeat=runs, warmup=warmup)
+        record = run_on_board(
+            folder, remote, images, target, sudo, repeat=runs, warmup=warmup, ask_password=_ask(remote)
+        )
         input_id = digest(images) if images else "random"
         report = make_report(record, timing_measurements(record["timing"]), input_id, current_commit())
         path = write_report(report, target)
@@ -198,7 +210,7 @@ def accuracy_command(
     place: Place = typer.Option(Place.board, "--on", help="board, or on this PC: emulation or cpu (needs Docker)."),
     host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
     user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
-    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; needs sudo without a password there."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
     models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and images."),
     vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
     out: Path = typer.Option(Path("out"), help="Outputs and report go to a new folder in here."),
@@ -209,7 +221,7 @@ def accuracy_command(
         test = load_test(manifest, folder, models_dir)
         if place is Place.board:
             remote = _remote(test.record["board"], host, user)
-            run = run_on_board(folder, remote, test.images, target, sudo)
+            run = run_on_board(folder, remote, test.images, target, sudo, ask_password=_ask(remote))
         else:
             run = run_on_pc(folder, test.images, target, place.value, vendor_dir)
         report = make_report(run, score_outputs(test, target), digest(test.images), current_commit())

@@ -59,12 +59,19 @@ uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-na
 
 `192.168.7.2`, kartın USB kablosu üzerindeki adresidir. Başka bir adres için `--host` kullan.
 
+Kart her adımda giriş parolanı sormasın diye, bir kere:
+
+```bash
+ssh-copy-id gemstone@192.168.7.2
+```
+
 ```bash
 uv run gemlift run artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo
 ```
 
 `ran on:` satırında `accelerator` yazmalı. T3 belgelerine göre hızlandırıcıya
-yalnızca root erişebilir; `--sudo` bu yüzden var ve kartta parolasız sudo ister.
+yalnızca root erişebilir; `--sudo` bu yüzden var. gemlift karttaki kullanıcının
+parolasını sorar ve oradaki sudo'ya verir; parolayı hiçbir yere kaydetmez.
 
 ```bash
 uv run gemlift measure artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo

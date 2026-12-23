@@ -82,7 +82,8 @@ Rules: CLAUDE.md → "Session routine".
 - Checked with T3's real arm64 packages under QEMU, up to the hardware: docs/ecosystem.md, "Board packages".
 - Next step will use: results/ of the first board run; `model yolox-nano-lite-from-image/vendor` says whether the setup works.
 - Board: docs/board-setup.md, section "Once" only, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
-- Decision: D-047, D-048 (replaces D-045).
+- `run`, `measure`, `accuracy` with `--sudo` ask for the board's password (`ask_password` in remote_run.py); doctor reads the image version from `checks.image_file`.
+- Decision: D-047, D-048 (replaces D-045), D-049.
 
 ### phase-5/01-guides, 02-upstream-proposals, phase-6/01-interface-review — done (this commit)
 - What exists: docs/en, docs/tr, tests/test_guides.py, docs/upstream.md (nothing sent), docs/second-board.md; `compile` refuses an SDK the vendor release is not for (`sdk` in vendor.yaml).

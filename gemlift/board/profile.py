@@ -38,6 +38,8 @@ class Checks(Strict):
     sdk_package: str
     packages: tuple[str, ...] = ()
     env_file: str
+    image_file: str | None = None
+    """Text file in which the image writes its version."""
     libraries: tuple[str, ...] = ()
     firmware: tuple[str, ...] = ()
     access_paths: tuple[str, ...] = ()

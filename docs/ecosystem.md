@@ -71,3 +71,9 @@ hashes checked against the repository's index. On a PC, not on a board.
   begins: `Unable to open /dev/mem`. gemlift's .deb installs there with its real
   dependencies and is removed without leftovers. This shows that versions and
   paths fit; it does not show that anything runs on the board.
+- In the same container `board-test.sh --push --sudo` was run as user `gemstone`
+  with sudo's password, and `gemlift run` and `measure` from the PC over SSH. With
+  the accelerated parts taken out, the sample runs in the board's ONNX Runtime and
+  is reported as `cpu`, with profile and timing.
+- T3's image gives `gemstone` sudo with a password and writes its version to
+  `/etc/issue.net` (`distro/distro.yaml` and `setup-user.sh` in the sdk repository).

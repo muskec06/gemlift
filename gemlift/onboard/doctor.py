@@ -100,7 +100,12 @@ class Doctor:
         for key in IMAGE_KEYS:
             if release.get(key):
                 return [Item("image", release[key], "ok", "")]
-        return [Item("image", "", "unknown", "image version not recorded in /etc/os-release")]
+        name = text_at(self.profile, "checks", "image_file")
+        path = self._path(name)
+        text = path.read_text(encoding="utf-8", errors="replace").strip() if name and path.is_file() else ""
+        if text and text != release.get("PRETTY_NAME"):  # plain Ubuntu writes its own name there
+            return [Item("image", text.splitlines()[0], "ok", "")]
+        return [Item("image", "", "unknown", "image version not recorded")]
 
     def _kernel(self) -> "list[Item]":
         return [Item("kernel", self._read("proc/sys/kernel/osrelease").strip(), "ok", "")]

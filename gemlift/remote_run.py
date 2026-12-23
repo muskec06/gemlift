@@ -5,12 +5,13 @@
 import importlib
 import io
 import json
+import os
 import shlex
 import tarfile
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from gemlift.deploy import DeployError, Remote, code_archive, deploy, lib_folder, remote_folder
 from gemlift.onboard.artifact import read_record
@@ -30,25 +31,39 @@ def run_on_board(
     root: str = "/",
     repeat: int = 0,
     warmup: int = 5,
+    ask_password: "Callable[[], str] | None" = None,
 ) -> "dict[str, Any]":
     """run.json's content; with `repeat` also timings of the first input.
 
     Deploys first if needed. `out` receives the outputs, run.json and log.txt.
+    `ask_password` is called if sudo on the board wants a password.
     """
     record = read_record(folder)
     deploy(folder, remote, root)
     lib = lib_folder(code_archive(record["board"]))
+    password = None
+    if sudo and not _sudo_is_free(remote):
+        if ask_password is None:
+            raise DeployError(f"sudo on {remote.host} wants a password")
+        password = ask_password()
+        if "\n" in password:
+            raise DeployError("the password has a line break")
     times = ["--repeat", str(repeat), "--warmup", str(warmup)]
     arguments = [remote_folder(record), "--root", root, *times, *(["--sudo"] if sudo else [])]
+    given = "" if password is None else 'printf "%s\\n" "$secret" | '
+    arguments += [] if password is None else ["--password-stdin"]
     inputs = '--inputs "$work/in"' if images else ""
     script = (
+        f"{'IFS= read -r secret; ' if password is not None else ''}"
         'work=$(mktemp -d "$PWD/run.XXXXXX"); trap \'rm -rf "$work"\' EXIT; '
         'mkdir "$work/in" "$work/out"; tar -xf - -C "$work/in"; '
-        f"PYTHONPATH={lib} python3 -m gemlift.onboard.launch {shlex.join(arguments)} "
+        f"{given}PYTHONPATH={lib} python3 -m gemlift.onboard.launch {shlex.join(arguments)} "
         f'{inputs} --out "$work/out"; '
         f'printf "\\n%s\\n" {shlex.quote(MARKER.decode().strip())}; tar -cf - -C "$work/out" .'
     )
-    with tempfile.TemporaryFile() as stream:
+    with _stream(in_memory=password is not None) as stream:
+        if password is not None:
+            stream.write(f"{password}\n".encode())
         with tarfile.open(fileobj=stream, mode="w") as archive:
             for name, tensor in input_tensors(record, images):
                 content = _npy(tensor)
@@ -67,6 +82,17 @@ def run_on_board(
                 (out / Path(member.name).name).write_bytes(source.read())  # plain files only, never outside `out`
     answer: dict[str, Any] = json.loads((out / RECORD).read_text(encoding="utf-8"))
     return answer
+
+
+def _sudo_is_free(remote: Remote) -> bool:
+    with open(os.devnull, "rb") as nothing:
+        answer = remote.run("if sudo -n true 2>/dev/null; then echo; echo free; fi", nothing)
+    return answer.splitlines()[-1:] == [b"free"]
+
+
+def _stream(in_memory: bool) -> "IO[bytes]":
+    """What ssh reads. A password must not reach the disk."""
+    return open(os.memfd_create("gemlift"), "w+b") if in_memory else tempfile.TemporaryFile()
 
 
 def input_tensors(record: "dict[str, Any]", images: "list[Path]") -> "Iterator[tuple[str, Any]]":
