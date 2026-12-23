@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+# Board profile. Values marked "confirm" are checked on the board in phase-0/04.
+id: t3-gem-o1
+name: T3 Gemstone O1
+soc: TI AM67A (J722S)
+cpu: 4x Cortex-A53, 2x Cortex-R5F
+accelerator:
+  backend: tidl
+  device: C7x, 2 x 2 TOPS
+ram_gb: 4
+reference_env:  # confirm
+  os: Ubuntu 22.04
+  python: "3.10"
+  edgeai_sdk: "11.0"

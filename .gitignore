@@ -1,0 +1,13 @@
+__pycache__/
+.venv/
+.pytest_cache/
+.ruff_cache/
+dist/
+*.log
+.env
+*.env
+out/
+# models, artifacts and vendor tools are downloaded, never committed
+models/
+artifacts/
+vendor/

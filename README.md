@@ -1,0 +1,41 @@
+# gemlift
+
+Edge AI workflow for the **T3 Gemstone O1** board: compile a model on your PC,
+deploy it, measure it on the board and package it — one command per stage.
+
+> Status: early development (phase 0). Nothing here is board verified yet.
+> Progress: [docs/STATUS.md](docs/STATUS.md)
+
+## What it will do
+
+| Stage | Command (planned) | What you get |
+| --- | --- | --- |
+| Check | `gemlift model check` | manifest validated, unsupported operators listed before compile |
+| Compile | `gemlift compile` | accelerator artifacts built in a pinned vendor container |
+| Deploy | `gemlift deploy` | model and runner on the board over SSH |
+| Measure | `gemlift measure` | latency and accuracy, with proof the accelerator was used |
+| Package | `gemlift package` | a .deb with model and application |
+
+gemlift wraps the Texas Instruments tools; it does not replace them and does
+not redistribute them. OS images are the job of the official
+[T3 Gemstone SDK](https://github.com/t3gemstone/sdk).
+
+## Development
+
+```
+bash scripts/setup.sh
+bash scripts/check.sh
+uv run gemlift --help
+```
+
+How sessions work: [CLAUDE.md](CLAUDE.md), [docs/CONTINUE.md](docs/CONTINUE.md).
+Plan: [docs/PROJECT.md](docs/PROJECT.md).
+
+## Authors
+
+Mustafa Keceli, Serra Keceli, Talha Keceli.
+
+## License
+
+Apache-2.0. Independent community project, not affiliated with or endorsed by
+the T3 Foundation or Texas Instruments. See [NOTICE](NOTICE).

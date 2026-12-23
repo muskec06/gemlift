@@ -1,0 +1,18 @@
+# Permanent decisions
+
+Every session reads this. One line: `D-NNN | date | step | decision | reason`.
+A changed decision is not deleted; append "→ replaced by D-MMM".
+
+| No | Date | Step | Decision | Reason |
+| --- | --- | --- | --- | --- |
+| D-001 | 2026-12-23 | planning | gemlift wraps vendor tools (edgeai-tidl-tools, TIDLRunner); no own compiler or runtime | TI already ships them; the gap is the workflow around them |
+| D-002 | 2026-12-23 | planning | License Apache-2.0; copyright Mustafa Keceli, Serra Keceli, Talha Keceli | Same license as the t3gemstone repos; eases upstream contribution |
+| D-003 | 2026-12-23 | planning | Vendor binaries, model zoo files and SDK images are downloaded at setup, never committed or redistributed | Their licenses; repo stays small |
+| D-004 | 2026-12-23 | planning | No OS image, kernel or bootloader work here; such changes go upstream | The official SDK owns it |
+| D-005 | 2026-12-23 | planning | Success gate of every phase is a green run on the real board, recorded in results/ | Owner's choice; objective and fast |
+| D-006 | 2026-12-23 | planning | Board-side code: Python 3.10, standard library only; PC side Python >= 3.10 | Board image ships 3.10; no pip on the board |
+| D-007 | 2026-12-23 | planning | Board loop: owner runs scripts/board-test.sh --push; results come back through git; self-hosted runner maybe later | Sessions cannot reach the board; simplest setup |
+| D-008 | 2026-12-23 | planning | Gemstone O1 first; other boards only through boards/<id>/ profiles and gemlift/backends/, second board in phase 6 | Abstraction from one example is unreliable |
+| D-009 | 2026-12-23 | planning | runbrief is not a dependency; may be used as an optional developer tool once tried on a real build log | Untested so far |
+| D-010 | 2026-12-23 | planning | Independent project: no "official" wording; publishing outside the repo needs the owner's approval | Avoids confusion with T3 Foundation and TI |
+| D-011 | 2026-12-23 | planning | Repo in English; user guides also in Turkish under docs/tr/ | Main audience is the Turkish Gemstone community |
