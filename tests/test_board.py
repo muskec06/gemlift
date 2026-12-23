@@ -8,8 +8,8 @@ import yaml
 from typer.testing import CliRunner
 
 from gemlift.board import ProfileError, list_profiles, load_profile, load_profile_file
-from gemlift.board.profile import boards_dir
 from gemlift.cli import app
+from gemlift.onboard.profile import boards_dir
 
 runner = CliRunner()
 

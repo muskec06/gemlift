@@ -12,6 +12,7 @@ from gemlift import __version__
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.manifest import missing_optional
+from gemlift.onboard import doctor as onboard_doctor
 from gemlift.schema import SchemaError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
@@ -40,9 +41,13 @@ def main(
 
 
 @app.command()
-def doctor() -> None:
-    """Report whether this machine can run gemlift (implemented in phase 0)."""
-    typer.echo("doctor: not implemented yet")
+def doctor(
+    board: str = typer.Option("", help="Board id; default: detected from the device tree."),
+    as_json: bool = typer.Option(False, "--json", help="Print JSON."),
+) -> None:
+    """Report what this machine has against a board profile. Exit code 1 if something fails."""
+    args = [*(["--board", board] if board else []), *(["--json"] if as_json else [])]
+    raise typer.Exit(onboard_doctor.main(args))
 
 
 @board_app.command("list")

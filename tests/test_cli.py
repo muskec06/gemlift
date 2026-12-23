@@ -14,6 +14,6 @@ def test_version() -> None:
     assert __version__ in result.output
 
 
-def test_doctor_placeholder() -> None:
+def test_doctor_runs_on_a_pc() -> None:
     result = runner.invoke(app, ["doctor"])
     assert result.exit_code == 0

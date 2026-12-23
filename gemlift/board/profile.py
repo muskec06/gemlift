@@ -7,9 +7,9 @@ from typing import Literal
 
 from pydantic import Field
 
+from gemlift.onboard.profile import PROFILE_NAME, boards_dir
 from gemlift.schema import SchemaError, Strict, load_yaml
 
-PROFILE_NAME = "profile.yaml"
 BOARD_ID_PATTERN = r"^[a-z0-9]+(-[a-z0-9]+)*$"
 
 ProfileError = SchemaError
@@ -55,15 +55,6 @@ class BoardProfile(Strict):
     checks: Checks
     confirm: tuple[str, ...] = ()
     """Fields that are documented but not yet measured on the board."""
-
-
-def boards_dir() -> Path:
-    """boards/ of the repo checkout, else the copy inside the installed package."""
-    package = Path(__file__).resolve().parent.parent
-    repo = package.parent / "boards"
-    if (package.parent / "pyproject.toml").is_file() and repo.is_dir():
-        return repo
-    return package / "_boards"
 
 
 def load_profile_file(path: Path) -> BoardProfile:

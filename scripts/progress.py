@@ -12,8 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def main() -> None:
     status = (ROOT / "docs" / "STATUS.md").read_text(encoding="utf-8")
-    states = re.findall(r"^\| \[?[\w./-]+.*\| (done|partial|pending) \|\s*$", status, flags=re.M)
-    counts = {s: states.count(s) for s in ("done", "partial", "pending")}
+    states = re.findall(r"^\| \[?[\w./-]+.*\| (done|partial|awaiting board|pending) \|\s*$", status, flags=re.M)
+    counts = {s: states.count(s) for s in ("done", "partial", "awaiting board", "pending")}
     print(f"steps (current phase): {counts}")
     decisions = (ROOT / "docs" / "DECISIONS.md").read_text(encoding="utf-8")
     decision_count = len(re.findall(r"^\| D-\d+", decisions, flags=re.M))
