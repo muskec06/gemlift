@@ -45,3 +45,10 @@
 - Run: `uv run gemlift model fetch examples/yolox-nano/gemlift.yaml && uv run gemlift model support examples/yolox-nano/gemlift.yaml`
 - Decision: D-018, D-019.
 - Open/problem: YOLOX-nano has 11 of 369 nodes marked doubtful (8 stride-2 Slice of the Focus block, 3 large MaxPool); only the compile (1/03) settles them.
+
+### 1/01a-vendor-pinning — done (944c0a7)
+- What exists: gemlift/download.py (`download(url, target, sha256)`), gemlift/backends/vendor.py (`VendorSet.path|state|fetch|record`), tidl/vendor.yaml + vendor.sha256 (both files recorded), CLI `vendor status|fetch|record`, examples/yolox-nano-lite.
+- Next step will use: `get_backend("tidl").vendor()`, vendor/tidl/11_00_06_00/.
+- Run: `uv run gemlift vendor fetch && uv run gemlift vendor status`
+- Decision: D-020 (cloud sessions can download and run Docker after all), D-021 (nano-lite is the sample), D-022.
+- Open/problem: nano-lite's detection post-processing (22 nodes) is expected on the CPU; TI's zoo offloads it with a separate prototxt, to be handled in 1/03.
