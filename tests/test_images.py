@@ -116,3 +116,14 @@ def test_examples_name_a_set(name: str) -> None:
     manifest = load_manifest(path)
     assert manifest.calibration_set
     assert (path.parent / manifest.calibration_set).is_file()
+
+
+def test_photo_stored_sideways(tmp_path: Path) -> None:
+    upright = Image.new("RGB", (4, 2), (9, 9, 9))
+    upright.putpixel((0, 0), (200, 0, 0))
+    upright.save(tmp_path / "upright.png")
+    note = Image.Exif()
+    note[274] = 6  # "turn right to view"
+    upright.transpose(Image.Transpose.ROTATE_90).save(tmp_path / "sideways.png", exif=note)
+    one, two = (load_image(str(tmp_path / f"{name}.png"), spec(), PLAIN) for name in ("upright", "sideways"))
+    assert (one == two).all()

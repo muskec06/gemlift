@@ -15,7 +15,7 @@ from gemlift.boxes import Found, read_boxes_labels
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.doctor import detect_board
 from gemlift.onboard.run import load_runtime, placement
-from gemlift.preprocess import load_image
+from gemlift.preprocess import load_image, open_upright
 
 SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 SETTINGS = "app.json"
@@ -27,7 +27,6 @@ def detect(package: Path, images: "list[Path]", min_score: float) -> "tuple[dict
     """What detections.json holds, and the boxes per image."""
     record = read_record(package / "model")
     settings = json.loads((package / SETTINGS).read_text(encoding="utf-8"))
-    pillow: Any = importlib.import_module("PIL.Image")
     spec, preprocessing = record["input"], record["preprocessing"]
     board = detect_board()
     parts: list[dict[str, float]] = []
@@ -35,8 +34,7 @@ def detect(package: Path, images: "list[Path]", min_score: float) -> "tuple[dict
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
         session = load_runtime(record["board"]).Session(package / "model", Path(work))
         for path in images:
-            with pillow.open(path) as image:
-                size: tuple[int, int] = image.size
+            size: tuple[int, int] = open_upright(str(path)).size
             outputs, milliseconds = session.run({spec["name"]: load_image(str(path), spec, preprocessing)})
             parts.append(milliseconds)
             letterbox = preprocessing["resize"] == "letterbox"
@@ -65,10 +63,8 @@ def _as_json(item: Found, names: "list[str]") -> "dict[str, Any]":
 
 
 def draw(path: Path, found: "list[Found]", names: "list[str]", target: Path) -> None:
-    pillow: Any = importlib.import_module("PIL.Image")
     drawing: Any = importlib.import_module("PIL.ImageDraw")
-    with pillow.open(path) as file:
-        image = file.convert("RGB")
+    image = open_upright(str(path)).convert("RGB")
     pen, font = drawing.Draw(image), importlib.import_module("PIL.ImageFont").load_default()
     for item in found:
         pen.rectangle(item.box[:4], outline=(255, 64, 0), width=3)
@@ -88,6 +84,13 @@ def _own_output(out: Path) -> Any:
     return real
 
 
+def _give_to_caller(out: Path) -> None:
+    """Started with sudo, the results would belong to root and the user could not delete them."""
+    if os.geteuid() == 0 and os.environ.get("SUDO_UID", "").isdigit() and os.environ.get("SUDO_GID", "").isdigit():
+        for path in (out, *out.iterdir()):
+            os.chown(path, int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"]), follow_symlinks=False)
+
+
 def main(argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description="Find objects in images.")
     parser.add_argument("images", type=Path, help="an image, or a folder of images")
@@ -98,6 +101,7 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--min-score", type=float, default=0.3, help="leave out boxes below this, default: 0.3")
     parser.add_argument("--package", type=Path, required=True, help=argparse.SUPPRESS)  # set by the start script
     args = parser.parse_args(argv)
+    created = not args.out.exists()  # a folder that was there keeps its owners
     say = _own_output(args.out)
     source: Path = args.images
     images = sorted(p for p in source.iterdir() if p.suffix.lower() in SUFFIXES) if source.is_dir() else [source]
@@ -113,6 +117,9 @@ def main(argv: "list[str] | None" = None) -> int:
     except Exception as exc:  # the vendor runtime raises many types; users need the reason, not a traceback
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
+    finally:
+        if created:
+            _give_to_caller(args.out)
     say.write(f"ran on: {result['ran_on']}\n")
     for entry in result["images"]:
         objects = ", ".join(f"{found['class']} {found['score']:.2f}" for found in entry["objects"])

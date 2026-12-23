@@ -11,14 +11,21 @@ from collections.abc import Sequence
 from typing import Any
 
 
+def open_upright(path: str) -> Any:
+    """Phones store photos sideways with a note how to turn them; the model needs them turned."""
+    pillow: Any = importlib.import_module("PIL.Image")
+    with pillow.open(path) as file:
+        file.load()
+        return importlib.import_module("PIL.ImageOps").exif_transpose(file) or file
+
+
 def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]") -> Any:
     """`spec`: the manifest's input (shape, dtype); returns an array of that shape and type."""
     numpy: Any = importlib.import_module("numpy")
     pillow: Any = importlib.import_module("PIL.Image")
     _, channels, height, width = spec["shape"]
     bilinear = pillow.BILINEAR  # not Resampling.BILINEAR: Ubuntu 22.04 has Pillow 9.0
-    with pillow.open(path) as file:
-        image = file.convert("L" if channels == 1 else "RGB")
+    image = open_upright(path).convert("L" if channels == 1 else "RGB")
     if preprocessing["resize"] == "letterbox":
         # Top-left corner, padding right and below, as YOLOX does.
         ratio = min(width / image.width, height / image.height)
