@@ -25,6 +25,8 @@ class VendorFile(Strict):
 class VendorList(Strict):
     backend: str
     release: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
+    sdk: tuple[str, ...] = Field(min_length=1)
+    """Versions of the board's SDK that this release compiles for."""
     license_note: str
     files: tuple[VendorFile, ...] = Field(min_length=1)
 

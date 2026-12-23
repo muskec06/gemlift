@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from gemlift import __version__
-from gemlift.backends import Backend, CompileRequest, get_backend
+from gemlift.backends import Backend, CompileRequest, ToolchainError, get_backend
 from gemlift.board import load_profile
 from gemlift.model import ModelManifest
 from gemlift.model.fetch import fetched_file, fetched_model
@@ -35,6 +35,12 @@ def compile_manifest(
     Calibrates with `images`, or with random inputs when there are none.
     """
     backend: Backend = get_backend(load_profile(manifest.target.board).accelerator.backend)
+    vendor = backend.vendor().list
+    if manifest.target.sdk not in vendor.sdk:
+        raise ToolchainError(
+            f"{vendor.backend} tools {vendor.release} compile for SDK {', '.join(vendor.sdk)}, "
+            f"not {manifest.target.sdk}"
+        )
     request = CompileRequest(
         model=fetched_model(manifest, models_dir),
         input=manifest.input,

@@ -30,7 +30,9 @@ def vendor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> VendorSet:
         wheel.writestr("onnxruntime/__init__.py", "")
     files = [{"name": p.name, "url": p.as_uri(), "purpose": "test"} for p in sorted(remote.iterdir())]
     listing = tmp_path / "vendor.yaml"
-    listing.write_text(yaml.safe_dump({"backend": "tidl", "release": "1", "license_note": "n", "files": files}))
+    listing.write_text(
+        yaml.safe_dump({"backend": "tidl", "release": "1", "sdk": ["1"], "license_note": "n", "files": files})
+    )
     result = VendorSet(listing)
     for file in result.list.files:
         result.record(file, tmp_path / "vendor")

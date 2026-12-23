@@ -1,0 +1,104 @@
+# Quick start
+
+From a clone to an installable package for the T3 Gemstone O1, with the example
+model YOLOX-nano-lite. [Türkçe](../tr/quick-start.md)
+
+> The PC steps are tested. The board steps have not been tried on a real board
+> yet; see [STATUS](../STATUS.md).
+
+## You need
+
+- A Linux PC (x86-64) with git, [uv](https://docs.astral.sh/uv/) and Docker, and about 5 GB of free disk.
+- For the last part a T3 Gemstone O1, prepared as in [board setup](../board-setup.md).
+
+## 1. Install
+
+```bash
+git clone https://github.com/muskec06/gemlift.git && cd gemlift && uv sync
+```
+
+## 2. Download the tools and the model
+
+```bash
+uv run gemlift vendor fetch
+```
+
+```bash
+uv run gemlift model fetch examples/yolox-nano-lite/gemlift.yaml
+```
+
+Every file is checked against a recorded SHA256. The tools come from Texas
+Instruments, the images from COCO; both have their own licenses.
+
+## 3. Check before compiling
+
+```bash
+uv run gemlift model support examples/yolox-nano-lite/gemlift.yaml
+```
+
+Lists operators that are expected to stay on the CPU. For this model it names 22
+in the last part, which picks the boxes. The example's compile settings replace
+that part as a whole, so in the end nothing stays on the CPU.
+
+## 4. Compile
+
+```bash
+uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml
+```
+
+Takes about 4 minutes. The first line names the folder of the result,
+`artifacts/yolox-nano-lite/<key>`; use it for `<key>` below.
+
+Accuracy in emulation on the PC (about 3 minutes):
+
+```bash
+uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --on emulation
+```
+
+## 5. Run on the board
+
+`192.168.7.2` is the board's address over the USB cable. Use `--host` for another one.
+
+```bash
+uv run gemlift run artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo
+```
+
+The line `ran on:` must say `accelerator`. `--sudo` is there because T3
+documents that only root reaches the accelerator; it needs sudo without a
+password on the board.
+
+```bash
+uv run gemlift measure artifacts/yolox-nano-lite/<key> --image photo.jpg --sudo
+```
+
+## 6. Make a package
+
+```bash
+uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --version 1.0.0 --maintainer "Your Name <you@example.com>"
+```
+
+Copy the .deb from `out/` to the board. There:
+
+```bash
+sudo apt install ./gemlift-yolox-nano-lite_1.0.0_all.deb
+```
+
+```bash
+sudo gemlift-yolox-nano-lite photos --draw --out result
+```
+
+`result/detections.json` lists the objects; next to it are copies of the images
+with boxes. The package contains the model: check its license before you pass
+the package on.
+
+## If something fails
+
+| Message | What to do |
+| --- | --- |
+| `Cannot connect to the Docker daemon` | Start Docker; your user must be allowed to use it |
+| `missing or damaged; run 'gemlift model fetch' first` | Step 2 again |
+| `this machine is not a known board` | `--host` points to another computer |
+| `the model was made for SDK ...` | The board has another Edge AI version; compile for that one |
+| `ran on: cpu` | The accelerator was not used; run `python3 -m gemlift.onboard.doctor` in the clone on the board |
+
+Next: [your own model](own-model.md).

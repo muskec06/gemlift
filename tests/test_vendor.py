@@ -25,7 +25,7 @@ def listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         source.write_bytes(name.encode())
         files.append({"name": name, "url": source.as_uri(), "purpose": "test"})
     path = tmp_path / "vendor.yaml"
-    path.write_text(yaml.safe_dump({"backend": "x", "release": "1", "license_note": "n", "files": files}))
+    path.write_text(yaml.safe_dump({"backend": "x", "release": "1", "sdk": ["1"], "license_note": "n", "files": files}))
     monkeypatch.setattr(cli, "vendor_sets", lambda: [VendorSet(path)])
     return path
 

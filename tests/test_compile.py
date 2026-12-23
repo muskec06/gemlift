@@ -20,6 +20,7 @@ from typer.testing import CliRunner
 from gemlift.backends import CompileRequest, ToolchainError, get_backend
 from gemlift.backends.tidl import compiler, toolchain, worker
 from gemlift.cli import app
+from gemlift.compile import compile_manifest
 from gemlift.deploy import code_archive
 from gemlift.model import fetch_model, load_manifest
 
@@ -126,6 +127,15 @@ def test_calibration_images(manifest: Path, fake_worker: list[str]) -> None:
     (images / "a.png").write_bytes(b"two")  # other content, other artifact
     assert ": compiled" in compile_cli(manifest, Path("none"), count=0)[1]
     assert fake_worker == ["compile", "emulate"] * 2
+
+
+def test_tools_must_fit_the_board(manifest: Path, fake_worker: list[str]) -> None:
+    model = load_manifest(manifest)
+    newer = model.model_copy(update={"target": model.target.model_copy(update={"sdk": "11.1"})})
+    folder = manifest.parent
+    with pytest.raises(ToolchainError, match=r"tidl tools 11_00_06_00 compile for SDK 11\.0, not 11\.1"):
+        compile_manifest(newer, [], 2, folder / "models", folder, folder / "artifacts")
+    assert fake_worker == []
 
 
 def test_failed_compile_leaves_no_artifact(manifest: Path, monkeypatch: pytest.MonkeyPatch) -> None:

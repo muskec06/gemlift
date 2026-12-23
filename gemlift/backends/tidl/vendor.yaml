@@ -5,6 +5,7 @@
 # Changing the release means a new vendor.sha256: delete the old one in the same commit.
 backend: tidl
 release: "11_00_06_00"
+sdk: ["11.0"]  # TI's compatibility table, see docs/ecosystem.md
 license_note: Texas Instruments files under TI's own license terms, for use with TI devices only.
 files:
   - name: tidl_tools.tar.gz

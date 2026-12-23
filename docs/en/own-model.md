@@ -1,0 +1,85 @@
+# Your own model
+
+How to bring an ONNX model that gemlift has no example for. The worked example
+is YOLOX-nano from its authors' release: `examples/yolox-nano/gemlift.yaml`.
+[Türkçe](../tr/own-model.md)
+
+> Compiling is tested on a PC. Nothing here has been tried on a real board yet;
+> see [STATUS](../STATUS.md).
+
+## 1. Describe it
+
+Copy `examples/yolox-nano/gemlift.yaml` to a folder of your own and change:
+
+| Field | Meaning |
+| --- | --- |
+| `source.url`, `sha256`, `license` | Where the model comes from. A local file works too: `file:///home/me/model.onnx`. `sha256sum model.onnx` prints the hash |
+| `input` | Name, shape and type of the model's input, with batch size 1 |
+| `preprocessing` | What the model was trained with: value = (pixel - mean) * scale. A wrong value costs accuracy without any error message |
+| `target.sdk` | The Edge AI version on the board, `11.0` for the current image |
+| `calibration_set` | A folder with at least 10, better 20 typical images; the compiler uses them to choose its 8-bit ranges |
+
+```bash
+uv run gemlift model check examples/yolox-nano/gemlift.yaml
+```
+
+```bash
+uv run gemlift model fetch examples/yolox-nano/gemlift.yaml
+```
+
+## 2. See what the accelerator can take
+
+```bash
+uv run gemlift model support examples/yolox-nano/gemlift.yaml
+```
+
+For this model it doubts two things: slices with a step of 2, and pooling with
+kernels larger than 3x3. The report is an expectation, not a promise.
+
+## 3. Compile
+
+```bash
+uv run gemlift compile examples/yolox-nano/gemlift.yaml
+```
+
+The compiler agrees with the doubts, mostly: 9 of 367 nodes stay on the CPU, 6
+slices and 3 poolings, and the accelerated part splits in two. Each split costs
+time, because data goes back and forth. What to do about it:
+
+- Look for a variant of the model made for accelerators. YOLOX-nano-lite is
+  one: all of its 280 nodes run on the accelerator.
+- Or rewrite the layer: a 5x5 maximum pooling with step 1 gives exactly the same
+  values as two of 3x3 in a row, 9x9 as four, 13x13 as six. No new training is
+  needed. YOLOX-nano-lite has only 3x3 poolings, twelve of them.
+
+## 4. Check the answers
+
+The last lines of `compile` compare emulation with the plain CPU. For this
+model the lowest correlation is 0.80, which is not good; the reason is not known
+yet. Do not use a model with such a value before you have looked at its real
+results.
+
+For detection models that return boxes and labels, add the sections `detection`
+and `test_set` as in `examples/yolox-nano-lite/gemlift.yaml` and measure the
+accuracy on the PC, on the CPU and in emulation:
+
+```bash
+uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --on cpu
+```
+
+Compare the two before you go to the board. If they differ, look at the score
+threshold in the compiler's settings first: in the example it explains the whole
+difference in mAP@0.5.
+
+## 5. Vendor settings
+
+Options of the compiler go into the section `compile.options`, with the names of
+[edgeai-tidl-tools](https://github.com/TexasInstruments/edgeai-tidl-tools/blob/11_00_06_00/examples/osrt_python/README.md).
+Detection models usually need their post-processing described there, otherwise
+the compiler may never finish.
+
+## Limits
+
+- Only ONNX, one image input, batch size 1.
+- `accuracy` and `package` know detection models with outputs "boxes, labels".
+  `run` and `measure` work with every model; outputs come back as .npy files.

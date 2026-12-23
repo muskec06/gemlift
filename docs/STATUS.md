@@ -3,9 +3,9 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-4/04-phase4-gate](steps/phase-4/04-phase4-gate.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** [2026-12-23 phase 3 interim](reports/2026-12-23-phase-3-interim.md)
+**Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
 
@@ -60,7 +60,30 @@ Rules: CLAUDE.md → "Session routine".
 | [03-install-test](steps/phase-4/03-install-test.md) | done |
 | [04-phase4-gate](steps/phase-4/04-phase4-gate.md) | pending |
 
+## Phase 5 — Guides and upstream (started ahead of the earlier gates)
+
+| Step | State |
+| --- | --- |
+| [01-guides](steps/phase-5/01-guides.md) | done |
+| [02-upstream-proposals](steps/phase-5/02-upstream-proposals.md) | done, nothing sent |
+| [03-phase5-gate](steps/phase-5/03-phase5-gate.md) | pending |
+
+## Phase 6 — Second board
+
+| Step | State |
+| --- | --- |
+| [01-interface-review](steps/phase-6/01-interface-review.md) | done |
+| [02-second-board](steps/phase-6/02-second-board.md) | pending, needs the owner's choice |
+
 ## Handoff notes (last 3)
+
+### phase-5/01-guides, 02-upstream-proposals, phase-6/01-interface-review — done (this commit)
+- What exists: docs/en, docs/tr, tests/test_guides.py, docs/upstream.md (nothing sent), docs/second-board.md; `compile` refuses an SDK the vendor release is not for (`sdk` in vendor.yaml).
+- Next step will use: results/ of the first board run.
+- Run: `uv run pytest -q tests/test_guides.py`
+- Board: docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
+- Decision: D-044, D-045.
+- Open/problem: owner decisions open: upstream proposals, second board, camera version of the application.
 
 ### phase-4/01-detect-app, 02-deb-builder, 03-install-test — done (this commit)
 - What exists: gemlift/apps/detect.py, gemlift/boxes.py (moved out of accuracy.py), gemlift/package.py (`build`), CLI `package`, `slow` test in ubuntu:22.04; board-test also runs models of installed gemlift packages.
@@ -76,13 +99,6 @@ Rules: CLAUDE.md → "Session routine".
 - Result (PC, 100 images, mAP@0.5 / 0.5:0.95): CPU 0.473 / 0.304; CPU without boxes under score 0.3: 0.365 / 0.246; emulation 0.365 / 0.223.
 - Decision: D-038 to D-040.
 - Open/problem: the zoo's prototxt drops boxes scored under 0.3; that, not quantization, explains the lower mAP@0.5. A lower threshold is a manifest change for the owner to weigh (more boxes, maybe slower).
-
-### phase-3/01-latency — done (this commit)
-- What exists: `time_model` in onboard/run.py (`--repeat`, `--warmup`), gemlift/report.py (`Report`, `Measurement`, `timing_measurements`, `make_report`, `write_report`, `report_text`), CLI `measure`.
-- Next step will use: `make_report(run, measurements, input_id, commit)` with accuracy measurements.
-- Run: `uv run gemlift measure artifacts/<name>/<key> --host <board> --runs 50 --sudo`
-- Decision: D-037.
-- Open/problem: `measure --sudo` over SSH needs passwordless sudo on the board; if that is not set, use the board test for now. No real latency exists yet.
 
 ## Tried and rejected
 - YOLOX-nano in 16 bit with 20 images, to explain its 0.803 correlation: not finished after 17 minutes, stopped. Try 5 images first.

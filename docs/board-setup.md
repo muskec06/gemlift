@@ -4,6 +4,7 @@ One-time setup on the T3 Gemstone O1, then one command per test run. Type
 everything on the board (SSH or serial console), as the normal `gemstone`
 user, not as root. Edge AI steps follow the
 [T3 documentation](https://docs.t3gemstone.org/en/boards/o1/ai/installation).
+[Türkçe](tr/board-setup.md)
 
 ## Once
 

@@ -107,3 +107,10 @@
 - Next step will use: `model ...` lines of summary.txt.
 - Board: docs/board-setup.md once, deploy yolox-nano-lite from the PC, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK`, `board-test: OK` and a line `ok model yolox-nano-lite/... as root: accelerator`.
 - Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.
+
+### phase-3/01-latency — done (this commit)
+- What exists: `time_model` in onboard/run.py (`--repeat`, `--warmup`), gemlift/report.py (`Report`, `Measurement`, `timing_measurements`, `make_report`, `write_report`, `report_text`), CLI `measure`.
+- Next step will use: `make_report(run, measurements, input_id, commit)` with accuracy measurements.
+- Run: `uv run gemlift measure artifacts/<name>/<key> --host <board> --runs 50 --sudo`
+- Decision: D-037.
+- Open/problem: `measure --sudo` over SSH needs passwordless sudo on the board; if that is not set, use the board test for now. No real latency exists yet.
