@@ -18,3 +18,10 @@
 - Next step will use: `load_yaml`, `load_profile` to check the manifest's target board.
 - Run: `uv run gemlift board show t3-gem-o1`
 - Decision: profile has `checks` (what doctor looks for) and `confirm` (fields not yet measured); boards/ ships in the wheel as gemlift/_boards.
+
+### 03-model-manifest — done (ac2d885)
+- What exists: gemlift/model (`load_manifest(path)`, `fetch_model(manifest, models_dir) -> FetchResult(path, downloaded)`, `FetchError`), CLI `model check|fetch`, examples/yolox-nano/gemlift.yaml.
+- Next step will use: `checks` and `reference_env` in boards/t3-gem-o1/profile.yaml.
+- Run: `uv run gemlift model check examples/yolox-nano/gemlift.yaml`
+- Decision: D-014 (public YOLOX-nano instead of TI's nano-lite); `target.sdk` must equal the profile's reference SDK.
+- Open/problem: the lite model's SHA256 must come from the owner's PC; needed before the phase 3 baseline.
