@@ -4,6 +4,7 @@
 
 from collections import Counter
 from enum import Enum
+from pathlib import Path
 from typing import Protocol
 
 from gemlift.backends.vendor import VendorSet
@@ -49,7 +50,15 @@ class SupportReport(Strict):
         return sorted(Counter(node.op for node in self.nodes).items())
 
 
+class ToolchainError(Exception):
+    """The vendor tools could not be started or a command in them failed."""
+
+
 class Backend(Protocol):
     def support_report(self, graph: Graph) -> SupportReport: ...
 
     def vendor(self) -> VendorSet: ...
+
+    def check_tools(self, vendor_dir: Path) -> str:
+        """Start the vendor tools once; a one-line description, or ToolchainError."""
+        ...

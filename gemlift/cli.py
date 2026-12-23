@@ -9,7 +9,7 @@ from typing import NoReturn
 import typer
 
 from gemlift import __version__
-from gemlift.backends import Status, SupportReport, get_backend, vendor_sets
+from gemlift.backends import Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
@@ -194,4 +194,14 @@ def vendor_record(vendor_dir: Path = VENDOR_DIR) -> None:
                 typer.echo(f"{file.name}: {f'recorded {recorded}' if recorded else 'already recorded, kept'}")
             typer.echo(f"check and commit {vendor.hash_path}")
     except (SchemaError, FetchError) as exc:
+        _fail(exc)
+
+
+@vendor_app.command("check")
+def vendor_check(vendor_dir: Path = VENDOR_DIR) -> None:
+    """Start the vendor tools in their container. Needs Docker; the first run builds the image."""
+    try:
+        for backend in backends():
+            typer.echo(f"{backend.check_tools(vendor_dir)}: OK")
+    except (SchemaError, FetchError, ToolchainError) as exc:
         _fail(exc)

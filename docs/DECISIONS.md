@@ -27,3 +27,4 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-020 | 2026-12-23 | 1/01a | Vendor downloads and `slow` tests can run in cloud sessions as well as on the owner's PC | D-013 was wrong: the server refuses curl only; gemlift's own download works, and Docker can be started |
 | D-021 | 2026-12-23 | 1/01a | Two example models: YOLOX-nano (Apache-2.0) and TI's YOLOX-nano-lite; the lite model is the sample for compile and baseline | Its SHA256 could be recorded after all |
 | D-022 | 2026-12-23 | 1/01a | Vendor hashes live in vendor.sha256 next to vendor.yaml; recorded once, never overwritten by a command | A changed vendor file must be noticed |
+| D-023 | 2026-12-23 | 1/01b | Container base is python:3.10-slim-bookworm by digest with hash-pinned packages, not Ubuntu 22.04 | No apt step, so the image is reproducible; the vendor files load in it, verified with `vendor check` |
