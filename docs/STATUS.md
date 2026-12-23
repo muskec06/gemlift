@@ -3,9 +3,9 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-0/05-phase0-gate](steps/phase-0/05-phase0-gate.md) — needs the board run below
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** none
+**Next step:** [phase-1/02-support-report](steps/phase-1/02-support-report.md) (no board needed); as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** [2026-12-23 phase 0 interim](reports/2026-12-23-phase-0-interim.md)
 **Last board run:** none
 **Finished phases:** none
 
@@ -17,9 +17,26 @@ Rules: CLAUDE.md → "Session routine".
 | [02-board-profile](steps/phase-0/02-board-profile.md) | done |
 | [03-model-manifest](steps/phase-0/03-model-manifest.md) | done |
 | [04-board-test](steps/phase-0/04-board-test.md) | awaiting board |
-| [05-phase0-gate](steps/phase-0/05-phase0-gate.md) | pending |
+| [05a-phase1-steps](steps/phase-0/05a-phase1-steps.md) | done |
+| [05b-phase0-gate](steps/phase-0/05b-phase0-gate.md) | awaiting board |
+
+## Phase 1 — Compile (started ahead of the phase 0 gate)
+
+| Step | State |
+| --- | --- |
+| [01a-vendor-pinning](steps/phase-1/01a-vendor-pinning.md) | pending |
+| [01b-vendor-container](steps/phase-1/01b-vendor-container.md) | pending |
+| [02-support-report](steps/phase-1/02-support-report.md) | pending |
+| [03-compile-sample](steps/phase-1/03-compile-sample.md) | pending |
+| [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | pending |
+| [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### 05a-phase1-steps — done (this commit)
+- What exists: docs/steps/phase-1/ (six step files), 05 split into 05a/05b, interim report.
+- Next step will use: phase-1/02 needs only `load_manifest`/`fetch_model`; order until the board and PC runs arrive: 1/02, 1/01a, 1/04.
+- Run: read docs/steps/phase-1/
 
 ### 04-board-test — awaiting board (93225e3)
 - What exists: gemlift/onboard/doctor.py (`Doctor(profile, root).run() -> list[Item]`, `diagnose()`), onboard/board_test.py (`summary_lines`), onboard/profile.py (`read_profile`), scripts/board-test.sh, docs/board-setup.md, `gemlift doctor`.
@@ -35,12 +52,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift model check examples/yolox-nano/gemlift.yaml`
 - Decision: D-014 (public YOLOX-nano instead of TI's nano-lite); `target.sdk` must equal the profile's reference SDK.
 - Open/problem: the lite model's SHA256 must come from the owner's PC; needed before the phase 3 baseline.
-
-### 02-board-profile — done (430bd4a)
-- What exists: gemlift/schema.py (`load_yaml(path, Model)`, `SchemaError.problems`, `Strict`), gemlift/board (`BoardProfile`, `load_profile(id)`, `list_profiles()`), CLI `board list|show [--json]`.
-- Next step will use: `load_yaml`, `load_profile` to check the manifest's target board.
-- Run: `uv run gemlift board show t3-gem-o1`
-- Decision: profile has `checks` (what doctor looks for) and `confirm` (fields not yet measured); boards/ ships in the wheel as gemlift/_boards.
 
 ## Tried and rejected
 - (none)

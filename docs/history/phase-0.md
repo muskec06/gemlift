@@ -12,3 +12,9 @@
 - Run: read docs/ecosystem.md
 - Decision: D-012 (edgeai-tidl-tools 11_00_06_00, not TIDLRunner), D-013 (vendor downloads on the owner's PC).
 - Open/problem: TIDLRunner overlaps phases 1 and 3 from SDK 11.1 on; the project's reason stands while the board is on 11.0.
+
+### 02-board-profile — done (430bd4a)
+- What exists: gemlift/schema.py (`load_yaml(path, Model)`, `SchemaError.problems`, `Strict`), gemlift/board (`BoardProfile`, `load_profile(id)`, `list_profiles()`), CLI `board list|show [--json]`.
+- Next step will use: `load_yaml`, `load_profile` to check the manifest's target board.
+- Run: `uv run gemlift board show t3-gem-o1`
+- Decision: profile has `checks` (what doctor looks for) and `confirm` (fields not yet measured); boards/ ships in the wheel as gemlift/_boards.

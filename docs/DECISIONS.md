@@ -21,3 +21,4 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-014 | 2026-12-23 | 0/03 | Example model is the YOLOX authors' yolox_nano.onnx (Apache-2.0), not TI's YOLOX-nano-lite | TI file could not be downloaded here to record its hash; the lite manifest is added from the owner's PC before phase 3 |
 | D-015 | 2026-12-23 | 0/04 | Board side reads profile.yaml with a small strict reader (gemlift/onboard/profile.py), tested against PyYAML | No PyYAML on the board (D-006); one profile file, not two |
 | D-016 | 2026-12-23 | 0/04 | board-test verdict is FAIL only on a failed item; version mismatch, no root access and unknown values are warnings; nothing is recorded without a device tree | A PC run can never become a board result |
+| D-017 | 2026-12-23 | 0/05a | Phase 1 steps that need no board start before the phase 0 gate; the gate still closes phase 0 | Work does not stall on the board; D-005 unchanged |
