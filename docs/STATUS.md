@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-1/03-compile-sample](steps/phase-1/03-compile-sample.md) (no board needed); as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-1/03a-compile-command](steps/phase-1/03a-compile-command.md) (no board needed); as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 4/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 0 interim](reports/2026-12-23-phase-0-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -29,10 +29,17 @@ Rules: CLAUDE.md → "Session routine".
 | [02-support-report](steps/phase-1/02-support-report.md) | done |
 | [03a-compile-command](steps/phase-1/03a-compile-command.md) | pending |
 | [03b-calibration-images](steps/phase-1/03b-calibration-images.md) | pending |
-| [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | pending |
+| [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | done |
 | [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### 1/04-artifact-layout — done (284431c)
+- What exists: gemlift/onboard/artifact.py (`make_key(inputs)`, `write_record(folder, record)`, `read_record(folder, board, sdk)`, `ArtifactError`), standard library only.
+- Next step will use: these three; `toolchain.run_worker`.
+- Run: `uv run pytest -q tests/test_artifact.py`
+- Decision: 03 split: 03a needs no owner decision, 03b needs calibration images and an image library.
+- Open/problem: tried by hand: the compile needs `--shm-size` (Docker's 64 MB ends in a bus error); YOLOX-nano then compiles in 13 s, 358 of 367 nodes offloaded in 2 subgraphs.
 
 ### 1/01b-vendor-container — done (78bd7d0)
 - What exists: backends/tidl/toolchain.py (`run_worker(vendor_dir, arguments, mounts, log) -> dict`, `unpack`, `docker_command`), tidl/worker.py (runs in the container), tidl/container/, `ToolchainError`, CLI `vendor check`.
@@ -46,13 +53,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift vendor fetch && uv run gemlift vendor status`
 - Decision: D-020 (cloud sessions can download and run Docker after all), D-021 (nano-lite is the sample), D-022.
 - Open/problem: nano-lite's detection post-processing (22 nodes) is expected on the CPU; TI's zoo offloads it with a separate prototxt, to be handled in 1/03.
-
-### 1/02-support-report — done (6e7e25e)
-- What exists: gemlift/model/graph.py (`read_graph(path) -> Graph`, `input_problems`), gemlift/backends (`get_backend(name).support_report(graph) -> SupportReport`), backends/tidl/operators.yaml + support.py, `fetched_model()`, CLI `model support [--json]`.
-- Next step will use: gemlift/model/fetch.py download code; gemlift/backends/tidl/.
-- Run: `uv run gemlift model fetch examples/yolox-nano/gemlift.yaml && uv run gemlift model support examples/yolox-nano/gemlift.yaml`
-- Decision: D-018, D-019.
-- Open/problem: YOLOX-nano has 11 of 369 nodes marked doubtful (8 stride-2 Slice of the Focus block, 3 large MaxPool); only the compile (1/03) settles them.
 
 ## Tried and rejected
 - (none)

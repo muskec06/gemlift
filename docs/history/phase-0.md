@@ -38,3 +38,10 @@
 - What exists: docs/steps/phase-1/ (six step files), 05 split into 05a/05b, interim report.
 - Next step will use: phase-1/02 needs only `load_manifest`/`fetch_model`; order until the board and PC runs arrive: 1/02, 1/01a, 1/04.
 - Run: read docs/steps/phase-1/
+
+### 1/02-support-report — done (6e7e25e)
+- What exists: gemlift/model/graph.py (`read_graph(path) -> Graph`, `input_problems`), gemlift/backends (`get_backend(name).support_report(graph) -> SupportReport`), backends/tidl/operators.yaml + support.py, `fetched_model()`, CLI `model support [--json]`.
+- Next step will use: gemlift/model/fetch.py download code; gemlift/backends/tidl/.
+- Run: `uv run gemlift model fetch examples/yolox-nano/gemlift.yaml && uv run gemlift model support examples/yolox-nano/gemlift.yaml`
+- Decision: D-018, D-019.
+- Open/problem: YOLOX-nano has 11 of 369 nodes marked doubtful (8 stride-2 Slice of the Focus block, 3 large MaxPool); only the compile (1/03) settles them.
