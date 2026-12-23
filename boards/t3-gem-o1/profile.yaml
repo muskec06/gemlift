@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-# Board profile. Values marked "confirm" are checked on the board in phase-0/04.
+# Board profile. Sources: docs/ecosystem.md. Fields named under "confirm" are
+# documented but not yet measured by us; phase-0/05 clears them from a board run.
+# The board reads this file without PyYAML: keep to nested "key: value" and "- item" lists.
 id: t3-gem-o1
 name: T3 Gemstone O1
 soc: TI AM67A (J722S)
@@ -9,7 +11,31 @@ accelerator:
   backend: tidl
   device: C7x, 2 x 2 TOPS
 ram_gb: 4
-reference_env:  # confirm
+reference_env:
   os: Ubuntu 22.04
   python: "3.10"
   edgeai_sdk: "11.0"
+ssh:
+  user: gemstone
+  host_hint: 192.168.7.2
+checks:
+  model_contains: Gemstone O1
+  sdk_package: t3-gem-o1-edgeai
+  packages:
+    - t3-edgeai-firmware
+    - arm-tidl-j722s
+    - t3-onnxruntime
+  env_file: /opt/t3-edgeai-env
+  libraries:
+    - libvx_tidl_rt.so
+    - libtidl_onnxrt_EP.so
+  firmware:
+    - j722s-c71_0-fw
+    - j722s-c71_1-fw
+  access_paths:
+    - /dev/mem
+confirm:
+  - reference_env.os
+  - reference_env.python
+  - reference_env.edgeai_sdk
+  - checks
