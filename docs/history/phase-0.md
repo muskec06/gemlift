@@ -25,3 +25,11 @@
 - Run: `uv run gemlift model check examples/yolox-nano/gemlift.yaml`
 - Decision: D-014 (public YOLOX-nano instead of TI's nano-lite); `target.sdk` must equal the profile's reference SDK.
 - Open/problem: the lite model's SHA256 must come from the owner's PC; needed before the phase 3 baseline.
+
+### 04-board-test — awaiting board (93225e3)
+- What exists: gemlift/onboard/doctor.py (`Doctor(profile, root).run() -> list[Item]`, `diagnose()`), onboard/board_test.py (`summary_lines`), onboard/profile.py (`read_profile`), scripts/board-test.sh, docs/board-setup.md, `gemlift doctor`.
+- Next step will use: newest results/t3-gem-o1/*/summary.txt; items os, image, kernel, python, sdk.
+- Run: `python3 -m gemlift.onboard.doctor` (on a PC most items are "unknown")
+- Board: once docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push`; expected last line `board-test: OK`, `push: OK` above it.
+- Decision: D-015, D-016.
+- Open/problem: library paths come from docs and team notes, not from our board; `image` will probably be "unknown" (no known source for the version).

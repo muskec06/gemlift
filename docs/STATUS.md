@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-1/01a-vendor-pinning](steps/phase-1/01a-vendor-pinning.md) (no board needed); as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-1/01b-vendor-container](steps/phase-1/01b-vendor-container.md) (no board needed); as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 0 interim](reports/2026-12-23-phase-0-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -24,7 +24,7 @@ Rules: CLAUDE.md → "Session routine".
 
 | Step | State |
 | --- | --- |
-| [01a-vendor-pinning](steps/phase-1/01a-vendor-pinning.md) | pending |
+| [01a-vendor-pinning](steps/phase-1/01a-vendor-pinning.md) | done |
 | [01b-vendor-container](steps/phase-1/01b-vendor-container.md) | pending |
 | [02-support-report](steps/phase-1/02-support-report.md) | done |
 | [03-compile-sample](steps/phase-1/03-compile-sample.md) | pending |
@@ -32,6 +32,13 @@ Rules: CLAUDE.md → "Session routine".
 | [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### 1/01a-vendor-pinning — done (944c0a7)
+- What exists: gemlift/download.py (`download(url, target, sha256)`), gemlift/backends/vendor.py (`VendorSet.path|state|fetch|record`), tidl/vendor.yaml + vendor.sha256 (both files recorded), CLI `vendor status|fetch|record`, examples/yolox-nano-lite.
+- Next step will use: `get_backend("tidl").vendor()`, vendor/tidl/11_00_06_00/.
+- Run: `uv run gemlift vendor fetch && uv run gemlift vendor status`
+- Decision: D-020 (cloud sessions can download and run Docker after all), D-021 (nano-lite is the sample), D-022.
+- Open/problem: nano-lite's detection post-processing (22 nodes) is expected on the CPU; TI's zoo offloads it with a separate prototxt, to be handled in 1/03.
 
 ### 1/02-support-report — done (6e7e25e)
 - What exists: gemlift/model/graph.py (`read_graph(path) -> Graph`, `input_problems`), gemlift/backends (`get_backend(name).support_report(graph) -> SupportReport`), backends/tidl/operators.yaml + support.py, `fetched_model()`, CLI `model support [--json]`.
@@ -44,14 +51,6 @@ Rules: CLAUDE.md → "Session routine".
 - What exists: docs/steps/phase-1/ (six step files), 05 split into 05a/05b, interim report.
 - Next step will use: phase-1/02 needs only `load_manifest`/`fetch_model`; order until the board and PC runs arrive: 1/02, 1/01a, 1/04.
 - Run: read docs/steps/phase-1/
-
-### 04-board-test — awaiting board (93225e3)
-- What exists: gemlift/onboard/doctor.py (`Doctor(profile, root).run() -> list[Item]`, `diagnose()`), onboard/board_test.py (`summary_lines`), onboard/profile.py (`read_profile`), scripts/board-test.sh, docs/board-setup.md, `gemlift doctor`.
-- Next step will use: newest results/t3-gem-o1/*/summary.txt; items os, image, kernel, python, sdk.
-- Run: `python3 -m gemlift.onboard.doctor` (on a PC most items are "unknown")
-- Board: once docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push`; expected last line `board-test: OK`, `push: OK` above it.
-- Decision: D-015, D-016.
-- Open/problem: library paths come from docs and team notes, not from our board; `image` will probably be "unknown" (no known source for the version).
 
 ## Tried and rejected
 - (none)
