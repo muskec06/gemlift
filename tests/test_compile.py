@@ -19,8 +19,8 @@ from typer.testing import CliRunner
 
 from gemlift.backends import CompileRequest, ToolchainError, get_backend
 from gemlift.backends.tidl import compiler, toolchain, worker
-from gemlift.cli import app
-from gemlift.compile import compile_manifest
+from gemlift.cli import _compile_text, app
+from gemlift.compile import Compiled, compile_manifest
 from gemlift.deploy import code_archive
 from gemlift.model import fetch_model, load_manifest
 
@@ -90,6 +90,24 @@ def fake_worker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     monkeypatch.setattr(compiler, "run_worker", run)
     return calls
+
+
+def test_low_correlation_is_a_warning() -> None:
+    def text(correlation: float) -> str:
+        output = {"name": "y", "same_shape": True, "correlation": correlation}
+        result = {
+            "nodes": 1,
+            "offloaded": 1,
+            "subgraphs": 1,
+            "cpu_nodes": [],
+            "detections": None,
+            "emulated_inputs": 1,
+            "emulation": [output],
+        }
+        return _compile_text(Compiled(Path("a"), {"result": result, "calibration": "images:10:x"}, reused=False))
+
+    assert "warning: under 0.95" in text(0.8)
+    assert "warning" not in text(0.99)
 
 
 def test_compile_reuse_and_repair(manifest: Path, fake_worker: list[str]) -> None:

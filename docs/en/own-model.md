@@ -55,9 +55,24 @@ time, because data goes back and forth. What to do about it:
 ## 4. Check the answers
 
 The last lines of `compile` compare emulation with the plain CPU. For this
-model the lowest correlation is 0.80, which is not good; the reason is not known
-yet. Do not use a model with such a value before you have looked at its real
-results.
+model the lowest correlation is 0.80 and `compile` warns. That sounds better than
+it is: on ten images the CPU is confident in 307 places, the compiled model in
+none of them. **This model is not usable as compiled here**; it is an example of
+what to look for.
+
+The reason is in the weights. The compiler gives each layer one 8-bit scale by
+default. In the first depthwise convolution (`Conv_44`) the largest weight of a
+channel is 0.03 in one and 11.4 in another, so the small channels vanish. What we
+tried:
+
+| Setting in `compile.options` | Result |
+| --- | --- |
+| `accuracy_level: 0` | No better |
+| `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, 36 of the 307 places kept; still not usable |
+| `tensor_bits: 16` | The compiler had not finished after 17 minutes |
+
+For such a model take a variant trained for accelerators, here YOLOX-nano-lite:
+81 of 83 confident boxes are kept.
 
 For detection models that return boxes and labels, add the sections `detection`
 and `test_set` as in `examples/yolox-nano-lite/gemlift.yaml` and measure the

@@ -56,9 +56,23 @@ ayrılma zaman kaybettirir. Ne yapılabilir:
 ## 4. Cevapları kontrol et
 
 `compile` çıktısının son satırları emülasyonu düz CPU ile karşılaştırır. Bu
-modelde en düşük korelasyon 0,80'dir ve bu iyi değildir; nedeni henüz
-bilinmiyor. Böyle bir değer gördüğünde, gerçek sonuçlarına bakmadan modeli
-kullanma.
+modelde en düşük korelasyon 0,80'dir ve `compile` uyarır. Durum göründüğünden
+kötüdür: on görüntüde CPU 307 yerde emindir, derlenmiş model bunların hiçbirinde
+emin değildir. **Bu model buradaki derlemeyle kullanılamaz**; neye bakman
+gerektiğini gösteren bir örnektir.
+
+Neden ağırlıklarda. Derleyici varsayılan olarak her katmana tek bir 8 bit ölçek
+verir. İlk depthwise evrişimde (`Conv_44`) bir kanalın en büyük ağırlığı 0,03,
+bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
+
+| `compile.options` ayarı | Sonuç |
+| --- | --- |
+| `accuracy_level: 0` | Düzelme yok |
+| `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, 307 yerden 36'sı korunuyor; yine de kullanılamaz |
+| `tensor_bits: 16` | Derleyici 17 dakikada bitirmedi |
+
+Böyle bir modelde, hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
+karşılığı YOLOX-nano-lite: 83 emin kutunun 81'i korunur.
 
 Kutu ve etiket döndüren tespit modelleri için
 `examples/yolox-nano-lite/gemlift.yaml` dosyasındaki gibi `detection` ve

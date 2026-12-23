@@ -82,7 +82,7 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: results/ of the first board run.
 - Run: `uv run pytest -q tests/test_guides.py`
 - Board: docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
-- Decision: D-044, D-045.
+- Decision: D-044 to D-046. `compile` warns under 0.95 correlation; a stopped gemlift now stops its container.
 - Open/problem: owner decisions open: upstream proposals, second board, camera version of the application.
 
 ### phase-4/01-detect-app, 02-deb-builder, 03-install-test — done (this commit)
@@ -101,4 +101,4 @@ Rules: CLAUDE.md → "Session routine".
 - Open/problem: the zoo's prototxt drops boxes scored under 0.3; that, not quantization, explains the lower mAP@0.5. A lower threshold is a manifest change for the owner to weigh (more boxes, maybe slower).
 
 ## Tried and rejected
-- YOLOX-nano in 16 bit with 20 images, to explain its 0.803 correlation: not finished after 17 minutes, stopped. Try 5 images first.
+- Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.

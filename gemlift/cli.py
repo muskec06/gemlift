@@ -3,6 +3,8 @@
 """Command line entry point."""
 
 import json
+import signal
+import sys
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
@@ -39,6 +41,9 @@ from gemlift.report import make_report, report_text, timing_measurements, write_
 from gemlift.schema import SchemaError
 from gemlift.scoring import load_test, run_on_pc, score_outputs
 
+LOW_CORRELATION = 0.95
+"""Below this `compile` warns (D-046)."""
+
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
 board_app = typer.Typer(no_args_is_help=True, help="Board profiles.")
 app.add_typer(board_app, name="board")
@@ -69,11 +74,17 @@ def _version(value: bool) -> None:
         raise typer.Exit()
 
 
+def _stopped(number: int, _: object) -> NoReturn:
+    sys.exit(128 + number)
+
+
 @app.callback()
 def main(
     version: bool = typer.Option(False, "--version", callback=_version, is_eager=True, help="Print version and exit."),
 ) -> None:
     """Edge AI workflow for T3 Gemstone boards."""
+    # As an exception, so that a stopped gemlift also stops its container.
+    signal.signal(signal.SIGTERM, _stopped)
 
 
 @app.command()
@@ -290,6 +301,8 @@ def _compile_text(done: Compiled) -> str:
         for output in result.emulation:
             value = f"lowest correlation {output.correlation}" if output.same_shape else "different shape"
             lines.append(f"  output '{output.name}': {value}")
+        if any((output.correlation or 0) < LOW_CORRELATION for output in result.emulation):
+            lines.append(f"warning: under {LOW_CORRELATION}; the compiled model may be useless, check its answers")
     if done.record["calibration"].startswith("random:"):
         lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
     return "\n".join(lines)

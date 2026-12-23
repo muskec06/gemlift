@@ -50,3 +50,4 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-043 | 2026-12-23 | 4/02 | gemlift writes the .deb itself; it depends on the board's Edge AI package within the compiled minor version (>= 11.0, << 11.1~) | Works on PCs without dpkg; apt refuses a model compiled for another SDK |
 | D-044 | 2026-12-23 | 5/01 | Guides live in docs/en and docs/tr with identical command blocks; a test compares them and checks every command and option against the CLI | Translations and guides go stale silently otherwise |
 | D-045 | 2026-12-23 | 6/01 | No BeagleY-AI profile for now; interface review and backend note only | Public sources say its images do not use the accelerator; a profile would promise what cannot run |
+| D-046 | 2026-12-23 | 5/01 | `compile` warns when an output correlates under 0.95 with the CPU; it still succeeds | YOLOX-nano has 0.80 and finds nothing; the number alone did not show that |

@@ -123,8 +123,11 @@ def run_worker(
         name = Path(folder).name
         try:
             result = _docker([command[0], "--name", name, *command[1:]], TIMEOUT_S)
-        except subprocess.TimeoutExpired as exc:
+        except (KeyboardInterrupt, SystemExit):
             _docker(["kill", name])  # ending the client leaves the container running
+            raise
+        except subprocess.TimeoutExpired as exc:
+            _docker(["kill", name])
             raise ToolchainError(f"container command '{arguments[0]}' stopped after {TIMEOUT_S // 60} minutes") from exc
         output = Path(folder) / "result.json"
         answer: dict[str, Any] | None = json.loads(output.read_text(encoding="utf-8")) if output.is_file() else None

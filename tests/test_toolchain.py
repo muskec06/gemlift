@@ -2,8 +2,11 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 import io
 import json
+import os
 import subprocess
+import sys
 import tarfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -101,6 +104,29 @@ def test_endless_command_is_stopped(vendor: VendorSet, tmp_path: Path, monkeypat
         toolchain.run_worker(tmp_path / "vendor", ["check"])
     run = calls[-2]
     assert calls[-1] == ["kill", run[run.index("--name") + 1]]
+
+
+def test_interrupted_command_stops_its_container(tmp_path: Path) -> None:
+    """The real path: gemlift gets SIGTERM while the docker client waits."""
+    calls = tmp_path / "calls"
+    docker = tmp_path / "docker"
+    docker.write_text(f'#!/bin/sh\necho "$@" >> {calls}\n[ "$1" != run ] || exec sleep 60\n')
+    docker.chmod(0o755)
+    code = (
+        "import sys; from pathlib import Path; from gemlift.cli import app;"
+        "from gemlift.backends.tidl import toolchain; toolchain.unpack = lambda *_: Path('/x');"
+        "toolchain.ensure_image = lambda: None; sys.argv = ['gemlift', 'vendor', 'check']; app()"
+    )
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    process = subprocess.Popen([sys.executable, "-c", code], env=env, stderr=subprocess.PIPE, text=True)
+    deadline = time.monotonic() + 30
+    while not (calls.exists() and calls.read_text()) and process.poll() is None and time.monotonic() < deadline:
+        time.sleep(0.05)
+    process.terminate()
+    _, errors = process.communicate(timeout=30)
+    assert process.returncode == 143, errors
+    run, kill = calls.read_text().splitlines()
+    assert kill == f"kill {run.split('--name ')[1].split()[0]}"
 
 
 def test_missing_compiler_is_an_error(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

@@ -17,7 +17,7 @@ and no owner decision is done; nothing has run on a board yet.
 ## Measurements
 | Metric | Value | Previous | Target |
 | --- | --- | --- | --- |
-| Test count / state | 197 fast + 4 slow, green | 179 + 3 | green |
+| Test count / state | 199 fast + 4 slow, green | 179 + 3 | green |
 | Last board run (date, commit, result) | none | none | green |
 | Fresh clone to .deb on the PC | about 3.5 min (container image already built) | – | – |
 | Size of the .deb | 10.1 MB | – | – |
@@ -26,12 +26,12 @@ and no owner decision is done; nothing has run on a board yet.
 | Model to on-board inference, clean start | not measured | – | < 15 min |
 
 ## New decisions
-- D-041 to D-045 (docs/DECISIONS.md).
+- D-041 to D-046 (docs/DECISIONS.md).
 
 ## Risks and open points
 - Five phases of code wait for the first board run → that run comes before any new feature.
 - The board's own numpy 1.21.5 worked with the PC build of the runtime; the board build is untested.
-- YOLOX-nano's correlation of 0.80 is not explained.
+- YOLOX-nano is unusable in 8 bit (0 of 307 confident places survive); cause found, no fix. YOLOX-nano-lite is not affected.
 
 ## Next
 - Gates 0/05b, 1/05, 2/05, 3/04, 4/04, 5/03, all from one or two board runs.
