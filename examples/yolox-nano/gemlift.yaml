@@ -21,3 +21,4 @@ preprocessing:
 target:
   board: t3-gem-o1
   sdk: "11.0"
+calibration_set: ../datasets/coco-calibration.yaml

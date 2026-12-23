@@ -31,3 +31,7 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-024 | 2026-12-23 | 1/03a | Artifacts are identified by a key over all inputs (model, manifest, vendor hashes, image, options), not by output bytes | The vendor's net.bin contains leftover memory addresses and differs between equal runs |
 | D-025 | 2026-12-23 | 1/03a | Manifest gets an optional `compile` section: vendor options passed on as they are, plus files with SHA256 | YOLOX-nano-lite needs TI's detection settings; core code stays free of TIDL names |
 | D-026 | 2026-12-23 | 1/03a | Container commands stop after 30 minutes and get 2 GB of shared memory | The compiler loops forever on nano-lite without D-025 and dies on Docker's 64 MB default |
+| D-027 | 2026-12-23 | 1/03b | Pillow (MIT-CMU) is allowed for reading images: in the compile container and as a development dependency for tests | Owner's decision; permissive license, not on the CLAUDE.md list |
+| D-028 | 2026-12-23 | 1/03b | Calibration uses 20 COCO val2017 images: a list of URLs and SHA256 in examples/datasets/, files downloaded, never committed | Owner's decision; the images have mixed licenses |
+| D-029 | 2026-12-23 | 1/03b | Accuracy is never measured on the calibration images | The compiler has seen them; the result would look too good |
+| D-030 | 2026-12-23 | 1/03b | Detection models are checked in emulation by matching confident boxes (same label, IoU 0.5), others by correlation | The accelerator suppresses overlapping boxes and pads to 200 rows, so rows do not line up with the CPU's |

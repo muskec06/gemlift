@@ -56,7 +56,9 @@ class CompileRequest(Strict):
     input: ModelInput
     preprocessing: Preprocessing
     random_calibration: int
-    """Number of random calibration inputs."""
+    """Number of random calibration inputs; 0 when `images` are used."""
+    images: tuple[Path, ...] = ()
+    """Calibration images, all in one folder."""
     options: dict[str, str | int | float]
     files: dict[str, Path]
     """From the manifest's compile section; option name -> value or local file."""
@@ -76,13 +78,25 @@ class OutputCheck(Strict):
     correlation: float | None
 
 
+class DetectionCheck(Strict):
+    """Confident boxes of each side and how many of them the other side has too."""
+
+    cpu: int
+    cpu_found: int
+    emulated: int
+    emulated_found: int
+
+
 class CompileResult(Strict):
     nodes: int
     offloaded: int
     subgraphs: int
     cpu_nodes: tuple[CpuNode, ...]
     """As reported by the compiler; may be shorter than nodes - offloaded."""
+    emulated_inputs: int
     emulation: tuple[OutputCheck, ...]
+    """Per output, the worst of the emulated inputs."""
+    detections: DetectionCheck | None
 
 
 class ToolchainError(Exception):

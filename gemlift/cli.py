@@ -15,6 +15,7 @@ from gemlift.compile import Compiled, compile_manifest
 from gemlift.model import FetchError, fetch_model, load_manifest
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import GraphError, input_problems, read_graph
+from gemlift.model.images import fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.schema import SchemaError
@@ -26,6 +27,7 @@ model_app = typer.Typer(no_args_is_help=True, help="Model manifests (gemlift.yam
 app.add_typer(model_app, name="model")
 vendor_app = typer.Typer(no_args_is_help=True, help="Pinned vendor tools, downloaded into vendor/.")
 app.add_typer(vendor_app, name="vendor")
+MIN_IMAGES = 10
 VENDOR_DIR = typer.Option(Path("vendor"), help="Download folder.")
 
 
@@ -61,7 +63,7 @@ def doctor(
 def compile_command(
     manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
     random_calibration: int = typer.Option(
-        ..., min=1, help="Calibrate with this many random inputs. Good for trying out and timing, not for accuracy."
+        0, min=0, help="Use this many random inputs, not the calibration set. For trying out, not for accuracy."
     ),
     models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models."),
     vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
@@ -69,7 +71,15 @@ def compile_command(
 ) -> None:
     """Compile the model for its board's accelerator. Needs Docker."""
     try:
-        done = compile_manifest(load_manifest(manifest), random_calibration, models_dir, vendor_dir, artifacts_dir)
+        model = load_manifest(manifest)
+        images: list[Path] = []
+        if not random_calibration:
+            if model.calibration_set is None:
+                raise SchemaError(manifest, ["calibration_set: not set; set it or use --random-calibration N"])
+            images = image_paths(manifest.parent / model.calibration_set, models_dir)
+            if len(images) < MIN_IMAGES:
+                typer.echo(f"note: {len(images)} calibration images; at least {MIN_IMAGES} are recommended")
+        done = compile_manifest(model, images, random_calibration, models_dir, vendor_dir, artifacts_dir)
     except (SchemaError, FetchError, ToolchainError) as exc:
         _fail(exc)
     typer.echo(_compile_text(done))
@@ -84,10 +94,16 @@ def _compile_text(done: Compiled) -> str:
         f"(subgraphs: {result.subgraphs})",
     ]
     lines += [f"  cpu  {node.op} {node.name}: {node.reason}" for node in result.cpu_nodes]
-    for output in result.emulation:
-        value = "different shape" if not output.same_shape else f"correlation {output.correlation}"
-        lines.append(f"emulation on this PC, output '{output.name}' against CPU: {value}")
-    lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
+    lines.append(f"emulation on this PC against CPU, {result.emulated_inputs} inputs:")
+    if boxes := result.detections:
+        lines.append(f"  {boxes.cpu_found} of {boxes.cpu} confident CPU boxes also in emulation")
+        lines.append(f"  {boxes.emulated_found} of {boxes.emulated} confident emulation boxes also on the CPU")
+    else:
+        for output in result.emulation:
+            value = f"lowest correlation {output.correlation}" if output.same_shape else "different shape"
+            lines.append(f"  output '{output.name}': {value}")
+    if done.record["calibration"].startswith("random:"):
+        lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
     return "\n".join(lines)
 
 
@@ -155,11 +171,15 @@ def model_fetch(
 ) -> None:
     """Download the model and verify its SHA256."""
     try:
-        results = fetch_model(load_manifest(manifest), models_dir)
+        model = load_manifest(manifest)
+        results = fetch_model(model, models_dir)
+        images = fetch_images(manifest.parent / model.calibration_set, models_dir) if model.calibration_set else None
     except (SchemaError, FetchError) as exc:
         _fail(exc)
     for result in results:
         typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
+    if images:
+        typer.echo(f"calibration set: {images[0]} images, {images[1]} downloaded")
 
 
 @model_app.command("support")

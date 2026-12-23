@@ -12,6 +12,7 @@ from gemlift.backends import Backend, CompileRequest, get_backend
 from gemlift.board import load_profile
 from gemlift.model import ModelManifest
 from gemlift.model.fetch import fetched_file, fetched_model
+from gemlift.model.images import digest
 from gemlift.onboard.artifact import ArtifactError, make_key, read_record, write_record
 
 
@@ -22,15 +23,24 @@ class Compiled(NamedTuple):
 
 
 def compile_manifest(
-    manifest: ModelManifest, random_calibration: int, models_dir: Path, vendor_dir: Path, artifacts_dir: Path
+    manifest: ModelManifest,
+    images: list[Path],
+    random_calibration: int,
+    models_dir: Path,
+    vendor_dir: Path,
+    artifacts_dir: Path,
 ) -> Compiled:
-    """Reuse a verified artifact made from the same inputs, else compile."""
+    """Reuse a verified artifact made from the same inputs, else compile.
+
+    Calibrates with `images`, or with random inputs when there are none.
+    """
     backend: Backend = get_backend(load_profile(manifest.target.board).accelerator.backend)
     request = CompileRequest(
         model=fetched_model(manifest, models_dir),
         input=manifest.input,
         preprocessing=manifest.preprocessing,
-        random_calibration=random_calibration,
+        random_calibration=0 if images else random_calibration,
+        images=tuple(images),
         options=manifest.compile.options,
         files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
     )
@@ -41,7 +51,7 @@ def compile_manifest(
         "input": manifest.input.model_dump(mode="json"),
         "preprocessing": manifest.preprocessing.model_dump(mode="json"),
         "compile_files": {name: file.sha256 for name, file in manifest.compile.files.items()},
-        "calibration": f"random:{random_calibration}",
+        "calibration": f"images:{len(images)}:{digest(images)}" if images else f"random:{random_calibration}",
         "toolchain": toolchain,
     }
     key = make_key(inputs)

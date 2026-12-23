@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Runs inside the container (Python 3.10, see container/requirements.txt); imports nothing from gemlift.
+"""Runs inside the container (Python 3.10, see container/requirements.txt); from gemlift only /preprocess.py.
 
 The vendor libraries print to stdout until the process ends, so the result
 goes to /result/result.json. Paths: /model.onnx (in), /out (artifact folder).
@@ -8,6 +8,7 @@ goes to /result/result.json. Paths: /model.onnx (in), /out (artifact folder).
 
 import argparse
 import importlib
+import itertools
 import json
 import os
 import shutil
@@ -20,6 +21,8 @@ SOURCE = "/model.onnx"
 MODEL = "/out/model.onnx"
 ARTIFACTS = Path("/out/tidl")
 CPU = "CPUExecutionProvider"
+EMULATED_INPUTS = 10
+CONFIDENT = 0.5
 
 
 def check(_: "dict[str, Any]") -> "dict[str, Any]":
@@ -41,7 +44,7 @@ def compile_model(config: "dict[str, Any]") -> "dict[str, Any]":
     session = runtime.InferenceSession(
         MODEL, providers=["TIDLCompilationProvider", CPU], provider_options=[options, {}]
     )
-    for tensor in _random_inputs(config, config["random_calibration"]):
+    for tensor in _inputs(config):
         session.run(None, {config["input"]["name"]: tensor})
     del session  # writes the last files
     shutil.rmtree(ARTIFACTS / "tempDir", ignore_errors=True)
@@ -49,35 +52,75 @@ def compile_model(config: "dict[str, Any]") -> "dict[str, Any]":
 
 
 def emulate(config: "dict[str, Any]") -> "dict[str, Any]":
-    """One input through the artifacts in host emulation and through the plain CPU provider."""
-    numpy: Any = importlib.import_module("numpy")
+    """The first inputs through the artifacts in host emulation and through the plain CPU provider."""
     runtime: Any = importlib.import_module("onnxruntime")
     options = {"tidl_tools_path": os.environ["TIDL_TOOLS_PATH"], "artifacts_folder": str(ARTIFACTS)}
-    feed = {config["input"]["name"]: next(_random_inputs(config, 1))}
     plain = runtime.InferenceSession(MODEL, providers=[CPU])
     emulated = runtime.InferenceSession(MODEL, providers=["TIDLExecutionProvider", CPU], provider_options=[options, {}])
-    outputs: list[dict[str, Any]] = []
-    pairs = zip(plain.get_outputs(), plain.run(None, feed), emulated.run(None, feed), strict=True)
-    for info, expected, actual in pairs:
-        correlation = None
-        if expected.shape == actual.shape and expected.size > 1:
-            value = float(numpy.corrcoef(expected.ravel(), actual.ravel())[0, 1])
-            correlation = round(value, 4) if value == value else None  # NaN: a constant output
-        outputs.append({"name": info.name, "same_shape": expected.shape == actual.shape, "correlation": correlation})
-    return {"outputs": outputs}
+    runs: list[tuple[list[Any], list[Any]]] = []
+    for tensor in itertools.islice(_inputs(config), EMULATED_INPUTS):
+        feed = {config["input"]["name"]: tensor}
+        runs.append((plain.run(None, feed), emulated.run(None, feed)))
+    outputs = [
+        {"name": info.name, **_compare([(expected[index], actual[index]) for expected, actual in runs])}
+        for index, info in enumerate(plain.get_outputs())
+    ]
+    return {"inputs": len(runs), "outputs": outputs, "detections": compare_detections(runs)}
 
 
-def _random_inputs(config: "dict[str, Any]", count: int) -> "Iterator[Any]":
-    """Fixed seed: the same model and count give the same tensors. Values are pixel values, preprocessed."""
+def _compare(pairs: "list[tuple[Any, Any]]") -> "dict[str, Any]":
+    """The lowest correlation over the inputs; None if one of them has none."""
     numpy: Any = importlib.import_module("numpy")
-    spec, generator = config["input"], numpy.random.default_rng(0)
-    for _ in range(count):
-        pixels = generator.integers(0, 256, spec["shape"]).astype("float32")
-        if spec["dtype"] == "float32":
-            pixels = (pixels - config["mean"]) * config["scale"]
-        elif spec["dtype"] == "int8":
-            pixels -= 128
-        yield pixels.astype(spec["dtype"])
+    same_shape = all(expected.shape == actual.shape for expected, actual in pairs)
+    if not same_shape or pairs[0][0].size < 2:
+        return {"same_shape": same_shape, "correlation": None}
+    values = [float(numpy.corrcoef(expected.ravel(), actual.ravel())[0, 1]) for expected, actual in pairs]
+    # NaN (not equal to itself): a constant output.
+    return {"same_shape": True, "correlation": round(min(values), 4) if all(v == v for v in values) else None}
+
+
+def compare_detections(runs: "list[tuple[list[Any], list[Any]]]") -> "dict[str, int] | None":
+    """For models that return boxes [n, x1 y1 x2 y2 score] and labels [n]; None for others.
+
+    The accelerator suppresses overlapping boxes and fills up to a fixed number
+    of rows, so rows cannot be compared one by one. A box scored CONFIDENT or
+    higher on one side counts as found if the other side has a box of the same
+    label, scored half that or higher, with an overlap (IoU) of 0.5 or more.
+    """
+    counts = {"cpu": 0, "cpu_found": 0, "emulated": 0, "emulated_found": 0}
+    for expected, actual in runs:
+        sides: list[list[list[float]]] = []
+        for output in (expected, actual):
+            if len(output) != 2 or output[0].ndim != 2 or output[0].shape[1] != 5 or output[1].size != len(output[0]):
+                return None
+            labels = output[1].ravel().tolist()
+            sides.append([[*box, label] for box, label in zip(output[0].tolist(), labels, strict=True)])
+        for side, own, other in (("cpu", *sides), ("emulated", *sides[::-1])):
+            confident = [box for box in own if box[4] >= CONFIDENT]
+            counts[side] += len(confident)
+            counts[f"{side}_found"] += sum(any(_same_object(box, found) for found in other) for box in confident)
+    return counts
+
+
+def _same_object(box: "list[float]", other: "list[float]") -> bool:
+    width = min(box[2], other[2]) - max(box[0], other[0])
+    height = min(box[3], other[3]) - max(box[1], other[1])
+    if box[5] != other[5] or other[4] < CONFIDENT / 2 or width <= 0 or height <= 0:
+        return False
+    areas = [(b[2] - b[0]) * (b[3] - b[1]) for b in (box, other)]
+    return width * height / (sum(areas) - width * height) >= 0.5
+
+
+def _inputs(config: "dict[str, Any]") -> "Iterator[Any]":
+    """The calibration images, or random pixels from a fixed seed; both preprocessed as the manifest says."""
+    preprocess: Any = importlib.import_module("preprocess")
+    spec, settings = config["input"], config["preprocessing"]
+    for name in config["images"]:
+        yield preprocess.load_image(f"/images/{name}", spec, settings)
+    generator: Any = importlib.import_module("numpy").random.default_rng(0)
+    for _ in range(config["random_calibration"]):
+        pixels = generator.integers(0, 256, spec["shape"])
+        yield preprocess.normalize(pixels, spec["dtype"], settings["mean"], settings["scale"])
 
 
 def _offload() -> "dict[str, Any]":

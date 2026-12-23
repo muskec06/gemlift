@@ -24,6 +24,7 @@ from gemlift.download import FetchError
 HERE = Path(__file__).resolve().parent
 CONTEXT = HERE / "container"
 WORKER = HERE / "worker.py"
+PREPROCESS = HERE.parent.parent / "preprocess.py"
 TOOLS = "/vendor/tidl_tools"
 STAMP = "unpacked.json"
 TIMEOUT_S = 30 * 60
@@ -73,7 +74,12 @@ def docker_command(unpacked: Path, mounts: dict[str, tuple[Path, bool]], argumen
     """`mounts`: container path -> (host path, writable)."""
     command = ["docker", "run", "--rm", "--network", "none", "--shm-size", SHM_SIZE]
     command += ["--user", f"{os.getuid()}:{os.getgid()}"]
-    every = {"/vendor": (unpacked, False), "/worker.py": (WORKER, False), **mounts}
+    every = {
+        "/vendor": (unpacked, False),
+        "/worker.py": (WORKER, False),
+        "/preprocess.py": (PREPROCESS, False),
+        **mounts,
+    }
     for inside, (outside, writable) in every.items():
         mount = f"type=bind,source={outside.resolve()},target={inside}"
         command += ["--mount", mount if writable else f"{mount},readonly"]

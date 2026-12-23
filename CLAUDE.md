@@ -20,6 +20,7 @@ see below).
 - A step is "board verified" only when a results/ folder from the real board
   says so. Never write that something works on the board from a PC run.
 - New dependencies must be MIT/BSD/Apache-2.0/PSF; anything else: stop and ask.
+  Approved by the owner: Pillow (MIT-CMU, D-027).
 
 ## Core rules
 - Only gemlift/backends/ knows a vendor toolchain and only boards/<id>/

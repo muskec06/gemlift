@@ -172,6 +172,7 @@ def test_unreadable_model(tmp_path: Path, content: bytes) -> None:
 def test_cli_support(tmp_path: Path) -> None:
     path = save(tmp_path / "small.onnx", [helper.make_node("Softplus", ["x"], ["y"], name="act")])
     data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    del data["calibration_set"]
     data["source"] |= {"url": path.as_uri(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     data["input"] = {"name": "x", "shape": SHAPE, "dtype": "float32"}
     manifest = tmp_path / "gemlift.yaml"

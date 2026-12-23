@@ -7,10 +7,12 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+import numpy
 import onnx
 import pytest
 import yaml
 from onnx import TensorProto, helper
+from PIL import Image
 from typer.testing import CliRunner
 
 from gemlift.backends import CompileRequest, ToolchainError, get_backend
@@ -48,6 +50,7 @@ def manifest(tmp_path: Path) -> Path:
     source = tmp_path / "small.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 11)], ir_version=6), str(source))
     data = yaml.safe_load((ROOT / "examples" / "yolox-nano" / "gemlift.yaml").read_text(encoding="utf-8"))
+    del data["calibration_set"]
     data["name"] = "small"
     data["source"] |= {"url": source.as_uri(), "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
     data["input"] = {"name": "x", "shape": [1, 3, 32, 32], "dtype": "float32"}
@@ -59,6 +62,7 @@ def manifest(tmp_path: Path) -> Path:
 
 
 def compile_cli(manifest: Path, vendor: Path, artifacts: str = "artifacts", count: int = 2) -> tuple[int, str]:
+    """count 0: use the manifest's calibration set."""
     folder = manifest.parent
     options = ["--models-dir", str(folder / "models"), "--artifacts-dir", str(folder / artifacts)]
     options += ["--vendor-dir", str(vendor), "--random-calibration", str(count)]
@@ -75,7 +79,8 @@ def fake_worker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         json.loads(arguments[1])
         log.write_text(LOG)
         if arguments[0] == "emulate":
-            return {"outputs": [{"name": "y", "same_shape": True, "correlation": 0.99}]}
+            outputs = [{"name": "y", "same_shape": True, "correlation": 0.99}]
+            return {"inputs": 2, "outputs": outputs, "detections": None}
         (mounts["/out"][0] / "model.onnx").write_bytes(b"compiled")
         return {"nodes": 3, "offloaded": 1, "subgraphs": 1}
 
@@ -99,6 +104,25 @@ def test_compile_reuse_and_repair(manifest: Path, fake_worker: list[str]) -> Non
     assert ": compiled" in compile_cli(manifest, Path("none"))[1]
     assert ": compiled" in compile_cli(manifest, Path("none"), count=3)[1]
     assert len(list(manifest.parent.glob("artifacts/small/*/artifact.json"))) == 2
+
+
+def test_calibration_images(manifest: Path, fake_worker: list[str]) -> None:
+    code, output = compile_cli(manifest, Path("none"), count=0)
+    assert code == 1
+    assert "calibration_set: not set" in output
+
+    images = manifest.parent / "images"
+    images.mkdir()
+    manifest.write_text(manifest.read_text() + "calibration_set: images\n")
+    assert "no images" in compile_cli(manifest, Path("none"), count=0)[1]
+    (images / "a.png").write_bytes(b"one")
+    code, output = compile_cli(manifest, Path("none"), count=0)
+    assert code == 0
+    assert "note: 1 calibration images; at least 10 are recommended" in output
+    assert "judge accuracy" not in output
+    (images / "a.png").write_bytes(b"two")  # other content, other artifact
+    assert ": compiled" in compile_cli(manifest, Path("none"), count=0)[1]
+    assert fake_worker == ["compile", "emulate"] * 2
 
 
 def test_failed_compile_leaves_no_artifact(manifest: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,6 +158,18 @@ def test_cpu_table_of_any_width() -> None:
 
 def test_no_cpu_table() -> None:
     assert compiler.cpu_nodes("all fine\n") == ()
+
+
+def test_detections_are_matched_by_object() -> None:
+    def side(*boxes: list[float]) -> list[Any]:
+        rows = numpy.array(boxes, dtype="float32")
+        return [rows[:, :5], rows[:, 5]]
+
+    cpu = side([0, 0, 10, 10, 0.9, 1], [0, 0, 10, 11, 0.8, 1], [50, 50, 60, 60, 0.7, 2], [0, 0, 9, 9, 0.1, 3])
+    emulated = side([0, 0, 10, 10, 0.9, 1], [50, 50, 60, 60, 0.7, 4], [-1, -1, -1, -1, 0, -1])
+    counts = {"cpu": 3, "cpu_found": 2, "emulated": 2, "emulated_found": 1}
+    assert worker.compare_detections([(cpu, emulated)]) == counts
+    assert worker.compare_detections([([cpu[0]], [cpu[0]])]) is None
 
 
 def test_offload_counts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -177,3 +213,19 @@ def test_real_compile(manifest: Path, real_vendor: Path) -> None:
     first, second = ({n: h for n, h in r["files"].items() if not n.endswith("net.bin")} for r in records)
     assert first == second
     assert records[0]["key"] == records[1]["key"]
+
+
+@pytest.mark.slow
+def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
+    folder = manifest.parent / "images"
+    folder.mkdir()
+    for index in range(10):
+        noise = numpy.random.default_rng(index).integers(0, 256, (24, 40, 3), dtype="uint8")
+        Image.fromarray(noise).save(folder / f"{index}.png")
+    manifest.write_text(manifest.read_text() + "calibration_set: images\n")
+    code, output = compile_cli(manifest, real_vendor, count=0)
+    assert code == 0, output
+    (path,) = manifest.parent.glob("artifacts/small/*/artifact.json")
+    record = json.loads(path.read_text())
+    assert record["calibration"].startswith("images:10:")
+    assert record["result"]["emulation"][0]["correlation"] > 0.99

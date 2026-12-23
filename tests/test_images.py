@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import hashlib
+from pathlib import Path
+from typing import Any
+
+import numpy
+import pytest
+from PIL import Image
+
+from gemlift.download import FetchError
+from gemlift.model.images import digest, fetch_images, image_paths
+from gemlift.model.manifest import load_manifest
+from gemlift.preprocess import load_image, normalize
+from gemlift.schema import SchemaError
+
+ROOT = Path(__file__).resolve().parent.parent
+PLAIN: dict[str, Any] = {
+    "color_order": "RGB",
+    "resize": "letterbox",
+    "pad_value": 114,
+    "mean": [0.0, 0.0, 0.0],
+    "scale": [1.0, 1.0, 1.0],
+}
+
+
+@pytest.fixture
+def wide(tmp_path: Path) -> str:
+    path = tmp_path / "wide.png"
+    Image.new("RGB", (8, 4), (10, 20, 30)).save(path)
+    return str(path)
+
+
+def spec(dtype: str = "float32", channels: int = 3) -> dict[str, Any]:
+    return {"shape": [1, channels, 4, 4], "dtype": dtype}
+
+
+def test_letterbox_keeps_the_ratio(wide: str) -> None:
+    tensor = load_image(wide, spec(), PLAIN)
+    assert (tensor.shape, tensor.dtype) == ((1, 3, 4, 4), numpy.float32)
+    assert tensor[0, :, 0, 0].tolist() == [10, 20, 30]  # image on top
+    assert tensor[0, :, 3, 3].tolist() == [114, 114, 114]  # padding below
+
+
+def test_stretch_color_order_and_normalization(wide: str) -> None:
+    settings = {**PLAIN, "resize": "stretch", "color_order": "BGR", "mean": [30.0, 0.0, 0.0], "scale": [1.0, 0.5, 2.0]}
+    tensor = load_image(wide, spec(), settings)
+    assert tensor[0, :, 3, 3].tolist() == [0, 10, 20]
+
+
+def test_integer_and_gray_inputs(wide: str) -> None:
+    assert load_image(wide, spec("uint8"), PLAIN)[0, :, 0, 0].tolist() == [10, 20, 30]
+    assert load_image(wide, spec("uint8", 1), PLAIN).shape == (1, 1, 4, 4)
+    pixels = numpy.array([[[[0, 255]]]])
+    assert normalize(pixels, "int8", [0.0], [1.0]).ravel().tolist() == [-128, 127]
+
+
+def image_list(folder: Path, sha256: str, name: str = "a.png") -> Path:
+    path = folder / "set.yaml"
+    path.write_text(f"name: s\nlicense_note: test\nfiles:\n- url: {(folder / name).as_uri()}\n  sha256: '{sha256}'\n")
+    return path
+
+
+def test_downloaded_list(tmp_path: Path) -> None:
+    (tmp_path / "a.png").write_bytes(b"image")
+    source = image_list(tmp_path, hashlib.sha256(b"image").hexdigest())
+    models = tmp_path / "models"
+    with pytest.raises(FetchError, match="missing or damaged"):
+        image_paths(source, models)
+    assert fetch_images(source, models) == (1, 1)
+    assert fetch_images(source, models) == (1, 0)
+    (path,) = image_paths(source, models)
+    path.write_bytes(b"damaged")
+    with pytest.raises(FetchError, match="missing or damaged"):
+        image_paths(source, models)
+    with pytest.raises(FetchError):
+        fetch_images(image_list(tmp_path, "0" * 64), models)
+    with pytest.raises(SchemaError, match="not an image file"):
+        fetch_images(image_list(tmp_path, "0" * 64, "a.txt"), models)
+
+
+def test_folder_order_and_digest(tmp_path: Path) -> None:
+    for name in ("b.png", "a.JPG", "notes.txt"):
+        (tmp_path / name).write_text(name)
+    paths = image_paths(tmp_path, tmp_path)
+    assert [path.name for path in paths] == ["a.JPG", "b.png"]
+    assert digest(paths) != digest(paths[::-1])
+
+
+@pytest.mark.parametrize("name", ["yolox-nano", "yolox-nano-lite"])
+def test_examples_name_a_set(name: str) -> None:
+    path = ROOT / "examples" / name / "gemlift.yaml"
+    manifest = load_manifest(path)
+    assert manifest.calibration_set
+    assert (path.parent / manifest.calibration_set).is_file()

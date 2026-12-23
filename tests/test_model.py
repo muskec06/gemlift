@@ -24,6 +24,7 @@ def write_manifest(folder: Path, **changes: Any) -> Path:
     source.parent.mkdir(exist_ok=True)
     source.write_bytes(CONTENT)
     data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
+    del data["calibration_set"]
     data["source"] |= {"url": source.as_uri(), "sha256": hashlib.sha256(CONTENT).hexdigest()}
     for key, value in changes.items():
         *sections, field = key.split("__")

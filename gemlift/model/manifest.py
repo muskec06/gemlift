@@ -91,13 +91,16 @@ class ModelManifest(Strict):
     compile: CompileSettings = CompileSettings()
     calibration_set: str | None = None
     test_set: str | None = None
-    """Both paths are relative to the manifest's folder."""
+    """Folder of images, or a YAML list of images to download. Relative to the manifest's folder."""
 
     @model_validator(mode="after")
     def _distinct(self) -> "ModelManifest":
         names = [self.source.filename, *(file.filename for file in self.compile.files.values())]
         if len(set(names)) < len(names):
             raise ValueError("source and compile.files must have different file names")
+        shape = self.input.shape
+        if self.calibration_set and (len(shape) != 4 or shape[0] != 1 or shape[1] not in (1, 3)):
+            raise ValueError("image calibration needs input.shape [1, 1 or 3, height, width]")
         if both := sorted(set(self.compile.options) & set(self.compile.files)):
             raise ValueError(f"in both compile.options and compile.files: {', '.join(both)}")
         return self

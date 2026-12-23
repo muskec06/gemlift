@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** if a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md). If the owner answered the two questions in it: [phase-1/03b-calibration-images](steps/phase-1/03b-calibration-images.md). Every open step waits for one of these.
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** as soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md), then [phase-1/05-phase1-gate](steps/phase-1/05-phase1-gate.md). Every open step waits for the board run.
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 1 interim](reports/2026-12-23-phase-1-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -28,11 +28,19 @@ Rules: CLAUDE.md → "Session routine".
 | [01b-vendor-container](steps/phase-1/01b-vendor-container.md) | done |
 | [02-support-report](steps/phase-1/02-support-report.md) | done |
 | [03a-compile-command](steps/phase-1/03a-compile-command.md) | done |
-| [03b-calibration-images](steps/phase-1/03b-calibration-images.md) | pending |
+| [03b-calibration-images](steps/phase-1/03b-calibration-images.md) | done |
 | [04-artifact-layout](steps/phase-1/04-artifact-layout.md) | done |
 | [05-phase1-gate](steps/phase-1/05-phase1-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### phase-1/03b-calibration-images — done (this commit)
+- What exists: gemlift/preprocess.py (`load_image`, `normalize`), model/images.py (`fetch_images`, `image_paths`, `digest`), `compare_detections` in worker.py, examples/datasets/coco-calibration.yaml.
+- Next step will use: `load_image` needs numpy and Pillow, so on-board code (standard library only, D-006) cannot import it yet; decide in the step that runs a model on the board.
+- Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml` (after `model fetch`, `vendor fetch`; about 4 minutes).
+- Result (PC emulation, 10 of the 20 calibration images, not accuracy): nano-lite 280 of 280 nodes, 81 of 83 confident CPU boxes also in emulation, 29 of 29 the other way. nano 358 of 367 nodes, lowest output correlation 0.803.
+- Decision: D-027 to D-030.
+- Open/problem: yolox-nano's 0.803 is not explained; 8-bit quantization is a guess. Nothing has run on the board.
 
 ### 1/03a-compile-command — done (427d13e)
 - What exists: gemlift/compile.py (`compile_manifest(...) -> Compiled(folder, record, reused)`), backends/tidl/compiler.py + worker.py, `CompileRequest`/`CompileResult`, manifest `compile` section, CLI `compile --random-calibration N`.
@@ -47,12 +55,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run pytest -q tests/test_artifact.py`
 - Decision: 03 split: 03a needs no owner decision, 03b needs calibration images and an image library.
 - Open/problem: tried by hand: the compile needs `--shm-size` (Docker's 64 MB ends in a bus error); YOLOX-nano then compiles in 13 s, 358 of 367 nodes offloaded in 2 subgraphs.
-
-### 1/01b-vendor-container — done (78bd7d0)
-- What exists: backends/tidl/toolchain.py (`run_worker(vendor_dir, arguments, mounts, log) -> dict`, `unpack`, `docker_command`), tidl/worker.py (runs in the container), tidl/container/, `ToolchainError`, CLI `vendor check`.
-- Next step will use: `run_worker` with a new worker command; mounts are {container path: (host path, writable)}.
-- Run: `uv run gemlift vendor check` (cloud session: start `dockerd` first). Result here: "ONNX Runtime 1.15.0 with TIDLCompilationProvider: OK".
-- Decision: D-023; behind a TLS proxy the PC's CA file (PIP_CERT or SSL_CERT_FILE) is passed as a build secret.
 
 ## Tried and rejected
 - (none)

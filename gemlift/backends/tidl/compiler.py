@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from gemlift.backends.base import CompileRequest, CompileResult, CpuNode, OutputCheck, ToolchainError
-from gemlift.backends.tidl.toolchain import WORKER, image_tag, run_worker, vendor_set
+from gemlift.backends.tidl.toolchain import PREPROCESS, WORKER, image_tag, run_worker, vendor_set
 
 CALIBRATION_ITERATIONS = 10
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
@@ -29,7 +29,7 @@ def options(request: CompileRequest) -> dict[str, Any]:
         "advanced_options:calibration_iterations": CALIBRATION_ITERATIONS,
         **request.options,
         **{name: _inside(path) for name, path in request.files.items()},
-        "advanced_options:calibration_frames": request.random_calibration,
+        "advanced_options:calibration_frames": len(request.images) or request.random_calibration,
     }
 
 
@@ -45,7 +45,7 @@ def compile_key(request: CompileRequest) -> dict[str, Any]:
         "release": vendor.list.release,
         "vendor": vendor.hashes,
         "image": image_tag(),
-        "worker": hashlib.sha256(WORKER.read_bytes()).hexdigest(),
+        "worker": hashlib.sha256(WORKER.read_bytes() + PREPROCESS.read_bytes()).hexdigest(),
         "options": options(request),
     }
 
@@ -55,19 +55,22 @@ def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Pat
         "input": request.input.model_dump(),
         "options": options(request),
         "random_calibration": request.random_calibration,
-        # Per channel, shaped for NCHW.
-        "mean": [[[value]] for value in request.preprocessing.mean],
-        "scale": [[[value]] for value in request.preprocessing.scale],
+        "preprocessing": request.preprocessing.model_dump(),
+        "images": [image.name for image in request.images],
     }
     arguments = json.dumps(config)
     mounts = {"/model.onnx": (request.model, False), "/out": (out, True)}
     mounts |= {_inside(path): (path, False) for path in request.files.values()}
+    if request.images:
+        mounts["/images"] = (request.images[0].parent, False)
     counts = run_worker(vendor_dir, ["compile", arguments], mounts, log)
     emulation_log = log.with_suffix(".emulation.log")
     emulation = run_worker(vendor_dir, ["emulate", arguments], mounts, emulation_log)
     return CompileResult(
         **counts,
         cpu_nodes=cpu_nodes(log.read_text(encoding="utf-8")),
+        emulated_inputs=emulation["inputs"],
+        detections=emulation["detections"],
         emulation=tuple(OutputCheck(**output) for output in emulation["outputs"]),
     )
 

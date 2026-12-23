@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+"""Image file to model input, as the manifest's preprocessing section says.
+
+Runs in the compile container and needs only numpy and Pillow, so it imports
+nothing else from gemlift.
+"""
+
+import importlib
+from collections.abc import Sequence
+from typing import Any
+
+
+def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]") -> Any:
+    """`spec`: the manifest's input (shape, dtype); returns an array of that shape and type."""
+    numpy: Any = importlib.import_module("numpy")
+    pillow: Any = importlib.import_module("PIL.Image")
+    _, channels, height, width = spec["shape"]
+    bilinear = pillow.Resampling.BILINEAR
+    with pillow.open(path) as file:
+        image = file.convert("L" if channels == 1 else "RGB")
+    if preprocessing["resize"] == "letterbox":
+        # Top-left corner, padding right and below, as YOLOX does.
+        ratio = min(width / image.width, height / image.height)
+        size = max(1, int(image.width * ratio)), max(1, int(image.height * ratio))
+        color = preprocessing["pad_value"]
+        canvas = pillow.new(image.mode, (width, height), color if channels == 1 else (color,) * 3)
+        canvas.paste(image.resize(size, bilinear), (0, 0))
+        image = canvas
+    else:
+        image = image.resize((width, height), bilinear)
+    pixels = numpy.asarray(image, dtype="uint8").reshape(height, width, channels)
+    if preprocessing["color_order"] == "BGR":
+        pixels = pixels[:, :, ::-1]
+    return normalize(pixels.transpose(2, 0, 1)[None], spec["dtype"], preprocessing["mean"], preprocessing["scale"])
+
+
+def normalize(pixels: Any, dtype: str, mean: "Sequence[float]", scale: "Sequence[float]") -> Any:
+    """NCHW pixel values 0..255 to the input type. Integer inputs get the pixels themselves, int8 shifted by 128."""
+    numpy: Any = importlib.import_module("numpy")
+    if dtype == "uint8":
+        return numpy.ascontiguousarray(pixels, dtype="uint8")
+    if dtype == "int8":
+        return numpy.ascontiguousarray(pixels.astype("int16") - 128, dtype="int8")
+    per_channel = [numpy.array(values, dtype="float32").reshape(1, -1, 1, 1) for values in (mean, scale)]
+    return numpy.ascontiguousarray((pixels.astype("float32") - per_channel[0]) * per_channel[1], dtype="float32")

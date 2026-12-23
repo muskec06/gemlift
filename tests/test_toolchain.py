@@ -60,7 +60,7 @@ def test_container_is_isolated(tmp_path: Path) -> None:
     command = toolchain.docker_command(tmp_path, {"/out": (tmp_path / "out", True)}, ["check"])
     assert command[command.index("--network") + 1] == "none"
     mounts = [command[i + 1] for i, word in enumerate(command) if word == "--mount"]
-    assert [mount.endswith(",readonly") for mount in mounts] == [True, True, False]
+    assert [mount.endswith(",readonly") for mount in mounts] == [True, True, True, False]
     assert command[-4:] == [toolchain.image_tag(), "python", "/worker.py", "check"]
 
 
