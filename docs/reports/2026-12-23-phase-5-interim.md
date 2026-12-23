@@ -30,7 +30,7 @@ and no owner decision is done; nothing has run on a board yet.
 
 ## Risks and open points
 - Five phases of code wait for the first board run → that run comes before any new feature.
-- The board's own numpy 1.21.5 worked with the PC build of the runtime; the board build is untested.
+- Runtime, versions and paths fit T3's real packages in an arm64 emulation (added later); the accelerator itself is untested.
 - YOLOX-nano is unusable in 8 bit (0 of 307 confident places survive); cause found, no fix. YOLOX-nano-lite is not affected.
 
 ## Next

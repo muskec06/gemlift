@@ -14,7 +14,7 @@ from typing import Any
 from gemlift.onboard.artifact import RECORD as ARTIFACT
 from gemlift.onboard.artifact import ArtifactError
 from gemlift.onboard.doctor import Item, board_model, diagnose, format_item, known_boards
-from gemlift.onboard.launch import RunError, launch
+from gemlift.onboard.launch import LOG, RunError, launch, log_lines
 from gemlift.onboard.reference import stage
 
 MAX_LINES = 20
@@ -23,7 +23,9 @@ ORDER = ("fail", "warn", "unknown")
 INSTALLED = "usr/lib/gemlift-*/model"  # see gemlift/package.py
 MODEL = "model "
 MAX_MODELS = 6
-MAX_REASON = 200
+MAX_REASON = 300
+MAX_LOG_LINES = 40
+"""From the start and from the end of a failed run's log, each."""
 HEADLINE = ("os", "image", "kernel", "python", "sdk")
 
 
@@ -33,10 +35,11 @@ def verdict(items: "list[Item]") -> str:
 
 def run_models(
     deployed: Path, sudo: bool, root: Path = Path("/"), reference: "Path | None" = None
-) -> "tuple[list[Item], list[dict[str, Any]]]":
+) -> "tuple[list[Item], list[dict[str, Any]], list[dict[str, Any]]]":
     """Run `reference` and every deployed or installed model once with random input: as this user, `sudo`: also as root.
 
     A normal user may lack access to the accelerator, so only a failure as root is a FAIL.
+    Returns the items, the records of the runs that worked, and the logs of those that did not.
     """
     folders = sorted(path.parent for path in deployed.glob(f"*/*/{ARTIFACT}") if path.parent.suffix != ".part")
     folders += sorted(path.parent for path in root.glob(f"{INSTALLED}/{ARTIFACT}"))
@@ -46,6 +49,7 @@ def run_models(
     if reference is not None:
         folders.insert(0, reference)
     records: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
     for folder in folders:
         for as_root in (False, True) if sudo else (False,):
             name = f"{MODEL}{folder.parent.name}/{folder.name[:6]} as {'root' if as_root else getpass.getuser()}"
@@ -55,6 +59,10 @@ def run_models(
                     record = launch(folder, Path(out), sudo=as_root, root=root)
                 except (ArtifactError, RunError, OSError) as exc:
                     items.append(Item(name, "did not run", problem, str(exc)[:MAX_REASON]))
+                    log = log_lines(Path(out)) if (Path(out) / LOG).is_file() else []
+                    if len(log) > 2 * MAX_LOG_LINES:
+                        log = [*log[:MAX_LOG_LINES], "...", *log[-MAX_LOG_LINES:]]
+                    failures.append({"item": name, "log": [line[:MAX_REASON] for line in log]})
                     continue
             records.append(record)
             nodes = record["node_runs"]
@@ -62,7 +70,7 @@ def run_models(
             reason = "" if used else "the accelerator was not used"
             value = f"{record['ran_on']} (node runs: {nodes['accelerator']} accelerator, {nodes['cpu']} cpu)"
             items.append(Item(name, value, "ok" if used else problem, reason))
-    return items, records
+    return items, records, failures
 
 
 def summary_lines(title: str, items: "list[Item]") -> "list[str]":
@@ -107,7 +115,7 @@ def main(argv: "list[str] | None" = None) -> int:
 
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
         Path(work).chmod(0o755)
-        models, runs = run_models(Path.home() / DEPLOYED, args.sudo, reference=stage(board_id, Path(work)))
+        models, runs, failures = run_models(Path.home() / DEPLOYED, args.sudo, reference=stage(board_id, Path(work)))
     items += models
     now = datetime.now().astimezone()
     folder: Path = args.results / board_id / f"{now:%Y-%m-%d}-{args.commit}"
@@ -123,6 +131,7 @@ def main(argv: "list[str] | None" = None) -> int:
         "result": verdict(items),
         "items": [item._asdict() for item in items],
         "runs": runs,
+        "failures": failures,
     }
     (folder / "summary.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     text = "\n".join(summary_lines(f"{board_id} {now:%Y-%m-%d %H:%M} commit {commit}", items)) + "\n"

@@ -46,3 +46,28 @@ RTOSes). Those that touch Edge AI, packaging or deployment (last push):
   baseline, model + application as one .deb.
 - `software-dl.ti.com` (tidl-tools, model zoo) refuses `curl` with 403 but
   serves gemlift's own download, also from cloud sessions (D-020).
+
+## Board packages
+
+Read on 2026-12-23 from `https://packages.t3gemstone.org/apt` (`gemstone jammy`),
+hashes checked against the repository's index. On a PC, not on a board.
+
+- `t3-gem-o1-edgeai` 11.0-3 brings `/opt/t3-edgeai-env`, wheels in
+  `/opt/whl_packages` (ONNX Runtime 1.15.0 with TIDL, TFLite 2.12.0, DLR 1.13.0),
+  TI's sample applications and 14 compiled models in `/opt/model_zoo`, one of
+  them YOLOX-nano-lite. Its post-install step runs `pip3 install "numpy<2"` with
+  the wheels, system-wide: numpy comes from PyPI, not from Ubuntu.
+- The environment file prints two lines and says `SDK: 11_00_00`.
+- `t3-edgeai-firmware` 11.0.1 links `j722s-c71_0-fw` and `j722s-c71_1-fw` and adds
+  the O1's overlay to `/boot/uEnv.txt` by itself if the overlay file is there.
+- `arm-tidl-j722s` 11.0.0-2 has `/usr/lib/libtidl_onnxrt_EP.so` and
+  `/usr/lib/libvx_tidl_rt.so`.
+- The compiled network of the sample YOLOX-nano-lite and ours start with the same
+  signature and format number. Its log names tools and C7x firmware 11_00_00_00.
+- These packages were installed in an arm64 Ubuntu 22.04 container under QEMU,
+  with an O1 device tree name. gemlift's doctor finds every package, library and
+  file of the profile. ONNX Runtime loads both the sample model (283 of 283 nodes
+  offered to the accelerator) and ours (280 of 280), then stops where the hardware
+  begins: `Unable to open /dev/mem`. gemlift's .deb installs there with its real
+  dependencies and is removed without leftovers. This shows that versions and
+  paths fit; it does not show that anything runs on the board.

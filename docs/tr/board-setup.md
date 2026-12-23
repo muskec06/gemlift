@@ -14,7 +14,7 @@ kullanıcısıyla yaz. Edge AI adımları
    sudo apt update && sudo apt install -y t3-gem-o1-edgeai git
    ```
 
-2. Hızlandırıcı katmanı (overlay). Yazılan satırda
+2. Hızlandırıcı katmanı (overlay). Paket bunu normalde kendisi açar. Yazılan satırda
    `k3-am67a-t3-gem-o1-edgeai-apps.dtbo` geçmeli:
 
    ```bash
@@ -96,4 +96,4 @@ Son satır `board-test: OK` veya `board-test: FAIL` olur. İkisi de işe yarar:
 | `this user cannot reach the accelerator` | Normal kullanıcıda beklenir; yalnızca uyarı |
 
 Kaydedilenler: sistem ve paket sürümleri, hızlandırıcının durumu, karttaki
-kullanıcı adın, çalıştırılan modeller ve saat. Ağ bilgisi ve dosya kaydedilmez.
+kullanıcı adın, çalıştırılan modeller, çalışmayan modelin günlüğü ve saat. Ağ bilgisi ve dosya kaydedilmez.

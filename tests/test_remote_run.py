@@ -118,7 +118,7 @@ def test_board_test_runs_deployed_models(model: Path, board: Path, home: Path, t
         "gemlift-small/model",
     ]
     shutil.rmtree(board / "usr/lib/gemlift-small")
-    items, records = run_models(deployed, True, board)
+    items, records, failures = run_models(deployed, True, board)
     assert [(item.status, item.value) for item in items] == [
         ("ok", "accelerator (node runs: 1 accelerator, 0 cpu)")
     ] * 2
@@ -128,11 +128,13 @@ def test_board_test_runs_deployed_models(model: Path, board: Path, home: Path, t
     assert sum("accelerator (node runs" in line for line in lines) == 2
 
     install_runtime(board, False)
-    items, _ = run_models(deployed, True, board)
+    items, _, _ = run_models(deployed, True, board)
     assert [item.status for item in items] == ["warn", "fail"]  # only root must reach the accelerator
-    write(board, "runtime/onnxruntime.py", "raise OSError('no access')\n")
-    items, records = run_models(deployed, False, board)
-    assert (items[0].status, items[0].reason, records) == ("warn", "error: OSError: no access", [])
+    write(board, "runtime/onnxruntime.py", "print('\\x1b[0m APP: ERROR: no /dev/mem')\nraise OSError('no access')\n")
+    items, records, failures = run_models(deployed, False, board)
+    reason = "error: OSError: no access | first error in the log: APP: ERROR: no /dev/mem"
+    assert (items[0].status, items[0].reason, records) == ("warn", reason, [])
+    assert failures[0]["log"][-2:] == ["APP: ERROR: no /dev/mem", "error: OSError: no access"]
 
 
 def test_reference_model_of_the_image(board: Path, tmp_path: Path) -> None:
@@ -149,10 +151,10 @@ def test_reference_model_of_the_image(board: Path, tmp_path: Path) -> None:
     folder = stage("t3-gem-o1", tmp_path / "work", board)
     assert folder is not None
     assert (folder / "tidl" / "subgraph_0_tidl_net.bin").read_text() == "net"
-    items, records = run_models(tmp_path / "nothing", False, board, folder)
+    items, records, failures = run_models(tmp_path / "nothing", False, board, folder)
     assert [(item.name.split()[0], item.status) for item in items] == [("models", "unknown"), ("model", "ok")]
     assert items[1].name.startswith("model yolox-nano-lite-from-image/vendor as ")
-    assert records[0]["ran_on"] == "accelerator"
+    assert (records[0]["ran_on"], failures) == ("accelerator", [])
     assert [path for path in sorted(board.rglob("*")) if "__pycache__" not in path.parts] == before
 
 

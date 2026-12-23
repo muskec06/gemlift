@@ -14,7 +14,7 @@ user, not as root. Edge AI steps follow the
    sudo apt update && sudo apt install -y t3-gem-o1-edgeai git
    ```
 
-2. Accelerator overlay. The line printed must contain
+2. Accelerator overlay. The package normally enables it. The line printed must contain
    `k3-am67a-t3-gem-o1-edgeai-apps.dtbo`:
 
    ```bash
@@ -97,4 +97,4 @@ The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 | `this user cannot reach the accelerator` | Expected for a normal user; only a warning |
 
 What is recorded: system and package versions, accelerator state, your board
-user name, the models run and the time. No network details, no files.
+user name, the models run, the log of a model that failed, and the time. No network details, no files.

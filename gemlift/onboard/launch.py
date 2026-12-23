@@ -4,6 +4,7 @@
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -24,10 +25,18 @@ PYTHONPATH="$lib${PYTHONPATH:+:$PYTHONPATH}" exec timeout --kill-after=10 "$limi
 LOG = "log.txt"
 LIMIT_S = 300
 TIMED_OUT = 124
+COLOUR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+VENDOR_ERROR = re.compile(r"\berror\b", re.IGNORECASE)
 
 
 class RunError(Exception):
     """The model did not run, or the records of the run contradict each other."""
+
+
+def log_lines(out: Path) -> "list[str]":
+    """The log of the last run without empty lines and terminal colours."""
+    text = (out / LOG).read_text(encoding="utf-8", errors="replace")
+    return [line.strip() for line in COLOUR.sub("", text).splitlines() if line.strip()]
 
 
 def launch(
@@ -57,7 +66,9 @@ def launch(
     if result.returncode != 0:
         lines = [line for line in errors.strip().splitlines() if line.strip()]
         ours = [line for line in lines if line.startswith("error: ")]
-        raise RunError((ours or lines or [f"exit code {result.returncode}"])[-1])
+        reason = (ours or lines or [f"exit code {result.returncode}"])[-1]
+        vendor = next((line for line in log_lines(out) if VENDOR_ERROR.search(line) and line != reason), None)
+        raise RunError(reason + (f" | first error in the log: {vendor}" if vendor else ""))
     answer: dict[str, Any] = json.loads((out / RECORD).read_text(encoding="utf-8"))
     return answer
 
