@@ -163,7 +163,8 @@ def test_failed_compile_leaves_no_artifact(manifest: Path, monkeypatch: pytest.M
 
     monkeypatch.setattr(compiler, "run_worker", fail)
     code, output = compile_cli(manifest, Path("none"))
-    assert (code, output) == (1, "error: broken\n")
+    assert code == 1
+    assert output.endswith(".log\nerror: broken\n")
     assert not list(manifest.parent.glob("artifacts/small/*/artifact.json"))
 
 
@@ -254,6 +255,11 @@ def free_batch(manifest: Path) -> None:
     for info in (*model.graph.input, *model.graph.output):
         info.type.tensor_type.shape.dim[0].dim_param = "batch"
     onnx.save(onnx.shape_inference.infer_shapes(model), str(source))
+    new_source(manifest)
+
+
+def new_source(manifest: Path) -> None:
+    source = manifest.parent / "small.onnx"
     data = yaml.safe_load(manifest.read_text(encoding="utf-8"))
     data["source"]["sha256"] = hashlib.sha256(source.read_bytes()).hexdigest()
     manifest.write_text(yaml.safe_dump(data), encoding="utf-8")
@@ -277,6 +283,20 @@ def test_real_compile_with_free_batch(manifest: Path, real_vendor: Path) -> None
     code, output = compile_cli(manifest, real_vendor)
     assert code == 0, output
     assert "1 of 2 nodes for the accelerator" in output
+
+
+@pytest.mark.slow
+def test_real_compile_ends_after_a_relu(manifest: Path, real_vendor: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The compiler looped forever on this before D-055."""
+    source = manifest.parent / "small.onnx"
+    model = onnx.load(str(source))
+    model.graph.node[1].op_type = "Relu"
+    onnx.save(model, str(source))
+    new_source(manifest)
+    monkeypatch.setattr(toolchain, "TIMEOUT_S", 100)
+    code, output = compile_cli(manifest, real_vendor)
+    assert code == 0, output
+    assert "2 of 2 nodes for the accelerator" in output
 
 
 @pytest.mark.slow

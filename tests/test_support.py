@@ -172,6 +172,17 @@ def test_unreadable_model(tmp_path: Path, content: bytes) -> None:
         read_graph(path)
 
 
+def test_control_flow_is_named(tmp_path: Path) -> None:
+    body = helper.make_graph([], "body", [], [])
+    node = helper.make_node("If", ["x"], ["y"], name="if", then_branch=body, else_branch=body)
+    model = helper.make_model(helper.make_graph([node], "g", [], []))
+    (path := tmp_path / "m.onnx").write_bytes(model.SerializeToString())
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(onnx.checker, "check_model", lambda _: None)  # a graph this small is not valid
+        (found,) = get_backend("tidl").support_report(read_graph(path)).nodes
+    assert (found.status.value, "refuse the whole model" in found.reason) == ("cpu", True)
+
+
 def test_cli_support(tmp_path: Path) -> None:
     path = save(tmp_path / "small.onnx", [helper.make_node("Softplus", ["x"], ["y"], name="act")])
     data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))

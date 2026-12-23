@@ -16,3 +16,10 @@
 - `run`, `measure`, `accuracy` with `--sudo` ask for the board's password (`ask_password` in remote_run.py); doctor reads the image version from `checks.image_file`.
 - Photos stored sideways (EXIF) are turned (`open_upright` in preprocess.py); the application gives its results to the user who called sudo. Artifacts compiled before get a new key: compile again.
 - Decision: D-047, D-048 (replaces D-045), D-049.
+
+### phase-0/04 emulated board test, phase-5/02 patches — done (this commit)
+- What exists: scripts/board-image-test.sh (image in scripts/board-image/); docs/upstream/*.patch against t3gemstone/docs 986321e, nothing sent.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `bash scripts/board-image-test.sh` (first run 10 to 20 minutes); expect `board-image-test: OK`.
+- Decision: D-051.
+- Open/problem: owner approval for patch 1; patch 2 waits for a board run.

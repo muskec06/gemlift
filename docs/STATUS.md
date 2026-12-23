@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -77,11 +77,18 @@ Rules: CLAUDE.md → "Session routine".
 
 ## Handoff notes (last 3)
 
+### phase-2/02 follow-up: ten foreign models — done (this commit)
+- What exists: default `add_data_convert_ops: 3` in backends/tidl/compiler.py; `run_worker` writes the log while the tools run; `compile` names it; `model support` warns about Loop/If/Scan.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml`.
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-055. Artifacts compiled before get a new key.
+- Open/problem: SSD models with `Loop` are refused by the vendor's compiler.
+
 ### phase-3/02 agreement for classification — done (this commit)
 - What exists: gemlift/agreement.py (`measure_agreement`), command `agreement`; `compile` warns when no node is on the accelerator.
 - Next step will use: results/ of the first board run; the owner has no board at hand now.
-- Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 81 and 99 of 100.
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 88 and 97 of 100.
 - Decision: D-054.
 - Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.
 
@@ -91,13 +98,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
 - Decision: D-052, D-053. The owner said not to send the upstream patches for now.
 - Open/problem: artifacts compiled before get a new key.
-
-### phase-0/04 emulated board test, phase-5/02 patches — done (this commit)
-- What exists: scripts/board-image-test.sh (image in scripts/board-image/); docs/upstream/*.patch against t3gemstone/docs 986321e, nothing sent.
-- Next step will use: results/ of the first board run; the owner has no board at hand now.
-- Run: `bash scripts/board-image-test.sh` (first run 10 to 20 minutes); expect `board-image-test: OK`.
-- Decision: D-051.
-- Open/problem: owner approval for patch 1; patch 2 waits for a board run.
 
 ## Tried and rejected
 - Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.

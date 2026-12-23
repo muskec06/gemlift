@@ -77,8 +77,8 @@ both settings help, and it compiles in under two minutes
 
 | Setting | Lowest correlation | Same best class as the CPU, 100 images |
 | --- | --- | --- |
-| One scale per layer | 0.75 | 42 |
-| One scale per channel | 0.97 | 81 |
+| One scale per layer | 0.76 | 48 |
+| One scale per channel | 0.96 | 88 |
 | `tensor_bits: 16` with one scale per layer | 0.996 | 92 |
 
 The time 16 bits cost on the board has not been measured. For a classification
@@ -91,7 +91,7 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 Take 100 images or more: on ten, the worst setting looked better than the second.
 
 If they do not help, take a variant trained for accelerators, here YOLOX-nano-lite:
-81 of 83 confident boxes are kept.
+82 of 83 confident boxes are kept.
 
 For detection models that return boxes and labels, add the sections `detection`
 and `test_set` as in `examples/yolox-nano-lite/gemlift.yaml` and measure the
@@ -117,3 +117,27 @@ the compiler may never finish.
 - Only ONNX, one image input, batch size 1.
 - `accuracy` and `package` know detection models with outputs "boxes, labels".
   `run` and `measure` work with every model; outputs come back as .npy files.
+
+## Models we compiled
+
+All from the ONNX model zoo, on the PC, with gemlift's defaults and three random
+inputs. The numbers show that the models compile, not how accurate they are;
+none has run on a board.
+
+| Model | Nodes for the accelerator | Lowest correlation |
+| --- | --- | --- |
+| SqueezeNet 1.1 | 65 of 65 | 0.999 |
+| ResNet-18 | 49 of 49 | 0.991 |
+| ShuffleNet v2 | 172 of 173 | 0.989 |
+| EfficientNet-Lite4 | 180 of 180 | 0.988 |
+| Tiny YOLO v2 | 32 of 33 | 0.995 |
+| UltraFace RFB-320 | 159 of 160 | 0.998 |
+| Super resolution (sub-pixel CNN) | 10 of 10 | 0.998 |
+| MNIST | 7 of 8 | 0.998 |
+
+SSD-MobileNet v1 from the zoo does not compile: it contains `Loop`, and the
+compiler refuses the whole model. `model support` names such nodes. Export a
+detection model without its postprocessing.
+
+`compile` prints where the tools write their messages. If it seems to hang, look
+there; gemlift stops it after 30 minutes.

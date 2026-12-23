@@ -77,8 +77,8 @@ MobileNet v2'de iki ayar da işe yarar, derleme de iki dakikadan kısa sürer
 
 | Ayar | En düşük korelasyon | CPU ile aynı en iyi sınıf, 100 görüntü |
 | --- | --- | --- |
-| Katman başına bir ölçek | 0,75 | 42 |
-| Kanal başına bir ölçek | 0,97 | 81 |
+| Katman başına bir ölçek | 0,76 | 48 |
+| Kanal başına bir ölçek | 0,96 | 88 |
 | `tensor_bits: 16`, katman başına bir ölçek | 0,996 | 92 |
 
 16 bitin kartta ne kadar zaman aldığı ölçülmedi. Sınıflandırma modelinde aynı
@@ -91,7 +91,7 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 En az 100 görüntü kullan: on görüntüde en kötü ayar ikinciden iyi görünmüştü.
 
 İşe yaramazsa hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
-karşılığı YOLOX-nano-lite: 83 emin kutunun 81'i korunur.
+karşılığı YOLOX-nano-lite: 83 emin kutunun 82'si korunur.
 
 Kutu ve etiket döndüren tespit modelleri için
 `examples/yolox-nano-lite/gemlift.yaml` dosyasındaki gibi `detection` ve
@@ -116,3 +116,27 @@ tanımlanmalıdır; yoksa derleyici hiç bitmeyebilir.
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
 - `accuracy` ve `package`, çıktısı "kutular, etiketler" olan tespit modellerini
   bilir. `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
+
+## Derlediğimiz modeller
+
+Hepsi ONNX model zoo'dan; PC'de, gemlift'in varsayılan ayarlarıyla ve üç rastgele
+girdiyle derlendi. Sayılar modellerin derlendiğini gösterir, doğruluklarını değil;
+hiçbiri kartta çalıştırılmadı.
+
+| Model | Hızlandırıcıya giden düğüm | En düşük korelasyon |
+| --- | --- | --- |
+| SqueezeNet 1.1 | 65/65 | 0,999 |
+| ResNet-18 | 49/49 | 0,991 |
+| ShuffleNet v2 | 172/173 | 0,989 |
+| EfficientNet-Lite4 | 180/180 | 0,988 |
+| Tiny YOLO v2 | 32/33 | 0,995 |
+| UltraFace RFB-320 | 159/160 | 0,998 |
+| Süper çözünürlük (sub-pixel CNN) | 10/10 | 0,998 |
+| MNIST | 7/8 | 0,998 |
+
+Zoo'daki SSD-MobileNet v1 derlenmiyor: içinde `Loop` var ve derleyici modelin
+tamamını reddediyor. `model support` bu düğümleri gösterir. Tespit modelini son
+işleme adımları olmadan dışa aktar.
+
+`compile`, araçların mesajlarını hangi dosyaya yazdığını gösterir. Takılmış gibi
+görünürse o dosyaya bak; gemlift 30 dakika sonra durdurur.

@@ -4,6 +4,7 @@
 
 import shutil
 import subprocess
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -29,10 +30,12 @@ def compile_manifest(
     models_dir: Path,
     vendor_dir: Path,
     artifacts_dir: Path,
+    started: Callable[[Path], None] = lambda log: None,
 ) -> Compiled:
     """Reuse a verified artifact made from the same inputs, else compile.
 
     Calibrates with `images`, or with random inputs when there are none.
+    `started` gets the log file when there is something to compile.
     """
     backend: Backend = get_backend(load_profile(manifest.target.board).accelerator.backend)
     vendor = backend.vendor().list
@@ -71,7 +74,9 @@ def compile_manifest(
     work = folder.with_name(f"{key}.part")
     shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
-    result = backend.compile(request, work, vendor_dir, folder.with_name(f"{key}.log"))
+    log = folder.with_name(f"{key}.log")
+    started(log)
+    result = backend.compile(request, work, vendor_dir, log)
     record = {
         **inputs,
         "name": manifest.name,

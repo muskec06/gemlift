@@ -15,7 +15,7 @@ import tarfile
 import tempfile
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from gemlift.backends.base import ToolchainError
 from gemlift.backends.vendor import VendorSet
@@ -113,7 +113,7 @@ def run_worker(
 ) -> dict[str, Any]:
     """Run worker.py, or another script, in the container and return its result.
 
-    `log` receives everything the tools print.
+    `log` receives everything the tools print, while they run.
     """
     unpacked = unpack(vendor_set(), vendor_dir)
     ensure_image()
@@ -121,29 +121,49 @@ def run_worker(
         every = {**(mounts or {}), "/result": (Path(folder), True)}
         command = docker_command(unpacked, every, arguments, script)[1:]
         name = Path(folder).name
+        errors = Path(folder) / "errors.txt"
+        output_log = log or Path(folder) / "log.txt"
         try:
-            result = _docker([command[0], "--name", name, *command[1:]], TIMEOUT_S)
+            with output_log.open("wb") as out, errors.open("wb") as err:
+                code = _docker_run([command[0], "--name", name, *command[1:]], out, err)
         except (KeyboardInterrupt, SystemExit):
             _docker(["kill", name])  # ending the client leaves the container running
             raise
         except subprocess.TimeoutExpired as exc:
             _docker(["kill", name])
-            raise ToolchainError(f"container command '{arguments[0]}' stopped after {TIMEOUT_S // 60} minutes") from exc
+            raise ToolchainError(
+                f"container command '{arguments[0]}' stopped after {TIMEOUT_S // 60} minutes{_full_log(log)}"
+            ) from exc
+        finally:  # apart until here: the tools' tables must not be torn by messages
+            if errors.is_file():
+                with output_log.open("ab") as out:
+                    out.write(errors.read_bytes())
+        complaint = _text(errors) or _text(output_log)
         output = Path(folder) / "result.json"
         answer: dict[str, Any] | None = json.loads(output.read_text(encoding="utf-8")) if output.is_file() else None
-    if log is not None:
-        log.write_text(result.stdout + result.stderr, encoding="utf-8")
-    if result.returncode != 0 or answer is None:
-        detail = f"{_tail(result.stderr or result.stdout)}" + (f" (full log: {log})" if log else "")
-        raise ToolchainError(f"container command '{arguments[0]}' failed ({result.returncode}): {detail}")
+    if code != 0 or answer is None:
+        raise ToolchainError(f"container command '{arguments[0]}' failed ({code}): {_tail(complaint)}{_full_log(log)}")
     return answer
 
 
-def _docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
+def _full_log(log: Path | None) -> str:
+    return f" (full log: {log})" if log else ""
+
+
+def _text(path: Path) -> str:
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def _docker_run(arguments: list[str], out: IO[bytes], err: IO[bytes]) -> int:
     try:
-        return subprocess.run(
-            ["docker", *arguments], capture_output=True, text=True, errors="replace", check=False, timeout=timeout
-        )
+        return subprocess.run(["docker", *arguments], stdout=out, stderr=err, check=False, timeout=TIMEOUT_S).returncode
+    except FileNotFoundError as exc:
+        raise ToolchainError("docker not found; install Docker to compile models") from exc
+
+
+def _docker(arguments: list[str]) -> "subprocess.CompletedProcess[str]":
+    try:
+        return subprocess.run(["docker", *arguments], capture_output=True, text=True, errors="replace", check=False)
     except FileNotFoundError as exc:
         raise ToolchainError("docker not found; install Docker to compile models") from exc
 

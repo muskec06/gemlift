@@ -119,7 +119,7 @@ def compile_command(
             images = image_paths(manifest.parent / model.calibration_set, models_dir)
             if len(images) < MIN_IMAGES:
                 typer.echo(f"note: {len(images)} calibration images; at least {MIN_IMAGES} are recommended")
-        done = compile_manifest(model, images, random_calibration, models_dir, vendor_dir, artifacts_dir)
+        done = compile_manifest(model, images, random_calibration, models_dir, vendor_dir, artifacts_dir, _started)
     except (SchemaError, FetchError, ToolchainError) as exc:
         _fail(exc)
     typer.echo(_compile_text(done))
@@ -314,6 +314,10 @@ def _remote(board: str, host: str | None, user: str | None) -> Remote:
     if not host or not user:
         raise DeployError(f"board {board} has no default address; use --host and --user")
     return Remote(host, user)
+
+
+def _started(log: Path) -> None:
+    typer.echo(f"compiling, one minute to half an hour; the tools' messages: {log}", err=True)
 
 
 def _compile_text(done: Compiled) -> str:

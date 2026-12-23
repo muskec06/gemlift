@@ -24,5 +24,5 @@ calibration_set: ../datasets/coco-calibration.yaml
 test_set: ../datasets/coco-test.yaml  # for `gemlift agreement`; its labels are not used
 compile:
   options:
-    # One scale per channel: 81 of 100 images get the best class of the CPU, with one per layer 42.
+    # One scale per channel: 88 of 100 images get the best class of the CPU, with one per layer 48.
     advanced_options:quantization_scale_type: 4

@@ -26,6 +26,8 @@ def options(request: CompileRequest) -> dict[str, Any]:
         "tensor_bits": 8,
         "accuracy_level": 1,
         "debug_level": 0,
+        # Data conversion on the accelerator. Without it the 8-bit compiler never ends if a part ends in a ReLU (D-055).
+        "advanced_options:add_data_convert_ops": 3,
         "advanced_options:calibration_iterations": CALIBRATION_ITERATIONS,
         **request.options,
         **{name: _inside(path) for name, path in request.files.items()},

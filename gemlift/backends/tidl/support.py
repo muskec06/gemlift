@@ -43,6 +43,8 @@ def _classify(node: Node, table: OperatorTable) -> NodeSupport:
 
     if node.domain:
         return result(Status.CPU, f"custom operator of domain '{node.domain}'")
+    if node.op in ("Loop", "If", "Scan"):
+        return result(Status.CPU, "control flow; the compiler can refuse the whole model, export without it")
     if node.op in table.fused_only:
         return result(Status.DOUBTFUL, "only as part of a fused pattern")
     if node.op in table.terminal_only:

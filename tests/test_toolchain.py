@@ -9,6 +9,7 @@ import tarfile
 import time
 import zipfile
 from pathlib import Path
+from typing import IO
 
 import pytest
 import yaml
@@ -78,12 +79,14 @@ def result_folder(arguments: list[str]) -> Path:
 def test_worker_errors(
     vendor: VendorSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, code: int, writes: bool
 ) -> None:
-    def docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
-        if arguments[0] == "run" and writes:
+    def run(arguments: list[str], _: IO[bytes], err: IO[bytes]) -> int:
+        if writes:
             (result_folder(arguments) / "result.json").write_text("{}")
-        return subprocess.CompletedProcess(arguments, code if arguments[0] == "run" else 0, "", "boom")
+        err.write(b"boom")
+        return code
 
-    monkeypatch.setattr(toolchain, "_docker", docker)
+    monkeypatch.setattr(toolchain, "_docker", lambda arguments: subprocess.CompletedProcess(arguments, 0, "", ""))
+    monkeypatch.setattr(toolchain, "_docker_run", run)
     with pytest.raises(ToolchainError, match=rf"'check' failed \({code}\): boom \(full log: "):
         toolchain.run_worker(tmp_path / "vendor", ["check"], log=tmp_path / "log")
     assert "boom" in (tmp_path / "log").read_text()
@@ -92,16 +95,23 @@ def test_worker_errors(
 def test_endless_command_is_stopped(vendor: VendorSet, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[list[str]] = []
 
-    def docker(arguments: list[str], timeout: float | None = None) -> "subprocess.CompletedProcess[str]":
+    def docker(arguments: list[str]) -> "subprocess.CompletedProcess[str]":
         calls.append(arguments)
-        if arguments[0] == "run":
-            assert timeout
-            raise subprocess.TimeoutExpired(arguments, timeout)
         return subprocess.CompletedProcess(arguments, 0, "", "")
 
+    def endless(arguments: list[str], out: IO[bytes], err: IO[bytes]) -> int:
+        calls.append(arguments)
+        out.write(b"table\n")
+        out.flush()
+        assert (tmp_path / "log").read_text() == "table\n"  # readable while the tools run
+        err.write(b"last words")
+        raise subprocess.TimeoutExpired(arguments, 1)
+
     monkeypatch.setattr(toolchain, "_docker", docker)
-    with pytest.raises(ToolchainError, match="'check' stopped after 30 minutes"):
-        toolchain.run_worker(tmp_path / "vendor", ["check"])
+    monkeypatch.setattr(toolchain, "_docker_run", endless)
+    with pytest.raises(ToolchainError, match=r"'check' stopped after 30 minutes \(full log: "):
+        toolchain.run_worker(tmp_path / "vendor", ["check"], log=tmp_path / "log")
+    assert (tmp_path / "log").read_text() == "table\nlast words"
     run = calls[-2]
     assert calls[-1] == ["kill", run[run.index("--name") + 1]]
 
