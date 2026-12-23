@@ -21,7 +21,7 @@ Without it the example cannot run. Tried on 2026-12-23 with the board's own
 packages (`t3-gem-o1-edgeai` 11.0-3) in an arm64 emulation: the library prints
 `ERROR : Please provide artifacts folders path ... exiting` and ends the whole
 program, so the example's `except` never gets to run on the CPU either. With the
-folder the delegate loads. Suggested:
+folder the delegate loads; it then crashes there, where no accelerator exists. Suggested:
 
 ```python
 delegate = load_delegate(
