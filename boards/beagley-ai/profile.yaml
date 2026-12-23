@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+# BeagleY-AI with the T3 Gemstone image for it, not with BeagleBoard's Debian.
+# Nothing here is measured. Sources: docs/second-board.md.
+# The board reads this file without PyYAML: keep to nested "key: value" and "- item" lists.
+id: beagley-ai
+name: BeagleY-AI (T3 Gemstone image)
+soc: TI AM67A (J722S)
+cpu: 4x Cortex-A53, 2x Cortex-R5F
+accelerator:
+  backend: tidl
+  device: C7x, 2 x 2 TOPS
+ram_gb: 4
+reference_env:
+  os: Ubuntu 22.04
+  python: "3.10"
+  edgeai_sdk: "11.0"
+ssh:
+  user: gemstone
+checks:
+  model_contains: BeagleY-AI
+  sdk_package: t3-gem-o1-edgeai
+  packages:
+    - t3-edgeai-firmware
+    - arm-tidl-j722s
+    - t3-onnxruntime
+  env_file: /opt/t3-edgeai-env
+  libraries:
+    - libvx_tidl_rt.so
+    - libtidl_onnxrt_EP.so
+  firmware:
+    - j722s-c71_0-fw
+    - j722s-c71_1-fw
+  access_paths:
+    - /dev/mem
+# Comes compiled with t3-gem-o1-edgeai 11.0-3; values from its param.yaml and onnxrtMetaData.txt.
+reference_model:
+  name: yolox-nano-lite-from-image
+  model: /opt/model_zoo/ONR-OD-8200-yolox-nano-lite-mmdet-coco-416x416/model/yolox_nano_lite_416x416_20220214_model.onnx
+  compiled: /opt/model_zoo/ONR-OD-8200-yolox-nano-lite-mmdet-coco-416x416/artifacts
+  input_name: inputNet_IN
+  input_dtype: uint8
+  input_shape:
+    - 1
+    - 3
+    - 416
+    - 416
+  accelerated_parts: 1
+confirm:
+  - reference_env.os
+  - reference_env.python
+  - reference_env.edgeai_sdk
+  - checks
+  - reference_model

@@ -5,6 +5,7 @@
 # The board reads this file without PyYAML: keep to nested "key: value" and "- item" lists.
 id: t3-gem-o1
 name: T3 Gemstone O1
+default: true
 soc: TI AM67A (J722S)
 cpu: 4x Cortex-A53, 2x Cortex-R5F
 accelerator:
@@ -34,8 +35,22 @@ checks:
     - j722s-c71_1-fw
   access_paths:
     - /dev/mem
+# Comes compiled with t3-gem-o1-edgeai 11.0-3; values from its param.yaml and onnxrtMetaData.txt.
+reference_model:
+  name: yolox-nano-lite-from-image
+  model: /opt/model_zoo/ONR-OD-8200-yolox-nano-lite-mmdet-coco-416x416/model/yolox_nano_lite_416x416_20220214_model.onnx
+  compiled: /opt/model_zoo/ONR-OD-8200-yolox-nano-lite-mmdet-coco-416x416/artifacts
+  input_name: inputNet_IN
+  input_dtype: uint8
+  input_shape:
+    - 1
+    - 3
+    - 416
+    - 416
+  accelerated_parts: 1
 confirm:
   - reference_env.os
   - reference_env.python
   - reference_env.edgeai_sdk
   - checks
+  - reference_model

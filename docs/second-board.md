@@ -1,6 +1,7 @@
 # A second board
 
 Review of the interfaces on 2026-12-23, from the code; no second board was tried.
+The word "default" in a profile names the board assumed where none is recognised.
 
 ## What already works for any board
 
@@ -33,8 +34,17 @@ Known from public sources:
   ([TI forum](https://e2e.ti.com/support/processors-group/processors/f/processors-forum/1443065/beagley-ai-processor-sdk-linux-am67a-and-ti-yocto-project-compatibility-with-beagle-board-y-ai);
   date not checked, may be outdated).
 
-So a profile could be written, but `gemlift run` would have nothing to run on.
-There is no BeagleY-AI profile until someone shows accelerator software for it.
+- T3 publishes its own image for this board
+  ([sdk](https://github.com/t3gemstone/sdk), machine `beagley-ai`) and a package
+  repository, `https://packages.t3gemstone.org/apt/beagley-ai`. The kernel package
+  there has `k3-am67a-beagley-ai-edgeai-apps.dtbo`, the same overlay content as
+  the O1's (compared byte for byte after decompiling, 2026-12-23).
+
+`boards/beagley-ai/profile.yaml` is therefore for T3's image, not for Debian.
+**Nobody has tried it.** Software, checks and the reference model are listed under `confirm`. One
+trap is known: the package `t3-edgeai-firmware` switches on the O1's overlay by
+name. On this board the line in `/boot/uEnv.txt` must be written by hand, with
+the name above.
 
 ## What a backend that is not TI's must provide
 

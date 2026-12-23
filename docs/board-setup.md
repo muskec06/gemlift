@@ -47,7 +47,8 @@ user, not as root. Edge AI steps follow the
 
 ## Put a compiled model on the board
 
-Optional for the first run, needed to see the accelerator work. On the PC, in
+Not needed for the first run: the test also runs a compiled model that comes with
+the board's packages. Needed to test a model compiled with gemlift. On the PC, in
 the `gemlift` folder there, with Docker running (`compile` takes about 4 minutes):
 
 ```bash
@@ -77,9 +78,8 @@ In the `gemlift` folder:
 git pull && bash scripts/board-test.sh --push --sudo
 ```
 
-`--sudo` runs the deployed models a second time as root and asks for your
-password; the test itself stays with your normal user. Leave it out if no model
-is deployed.
+`--sudo` runs the models a second time as root and asks for your
+password; the test itself stays with your normal user.
 
 The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 `push: OK` above it, the result is in the repository and you are done.
@@ -92,7 +92,8 @@ The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 | `no remote core uses it` | Step 2: the overlay is missing or the board was not rebooted |
 | `model ... did not run` as your user | May be expected: T3 documents that only root reaches the accelerator |
 | `model ... did not run` as root | A real failure; the reason follows on the same line |
-| `none deployed, nothing run` | No model on the board yet, see the section above |
+| `model yolox-nano-lite-from-image/vendor ...` | The model from the board's packages. If it runs and yours does not, the compile is at fault; if neither runs, the setup |
+| `none deployed` | No model of yours on the board yet, see the section above |
 | `this user cannot reach the accelerator` | Expected for a normal user; only a warning |
 
 What is recorded: system and package versions, accelerator state, your board

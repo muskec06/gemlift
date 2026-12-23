@@ -9,6 +9,7 @@ from typer.testing import CliRunner
 
 from gemlift.board import ProfileError, list_profiles, load_profile, load_profile_file
 from gemlift.cli import app
+from gemlift.onboard.doctor import default_board, detect_board
 from gemlift.onboard.profile import boards_dir
 
 runner = CliRunner()
@@ -78,4 +79,18 @@ def test_cli_list_and_show() -> None:
 def test_cli_unknown_board() -> None:
     result = runner.invoke(app, ["board", "show", "nope"])
     assert result.exit_code == 1
-    assert "unknown board 'nope' (known: t3-gem-o1)" in result.output
+    assert "unknown board 'nope' (known: beagley-ai, t3-gem-o1)" in result.output
+
+
+def test_one_default_board() -> None:
+    assert [profile.id for profile in list_profiles() if profile.default] == ["t3-gem-o1"]
+    assert default_board() == "t3-gem-o1"
+
+
+def test_boards_are_told_apart(tmp_path: Path) -> None:
+    """Device tree models as in the kernel packages of T3's apt repository."""
+    tree = tmp_path / "proc" / "device-tree"
+    tree.mkdir(parents=True)
+    for model, board in (("T3 Gemstone O1 Obsidian", "t3-gem-o1"), ("BeagleBoard.org BeagleY-AI", "beagley-ai")):
+        (tree / "model").write_text(model + "\0")
+        assert detect_board(tmp_path) == board

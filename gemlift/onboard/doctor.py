@@ -243,10 +243,17 @@ def known_boards() -> "list[str]":
     return sorted(path.parent.name for path in boards_dir().glob(f"*/{PROFILE_NAME}"))
 
 
+def default_board() -> str:
+    """The profile with "default: true"."""
+    boards = known_boards()
+    marked = [name for name in boards if text_at(read_profile(boards_dir() / name / PROFILE_NAME), "default") == "true"]
+    return (marked or boards)[0]
+
+
 def diagnose(board: "str | None" = None, root: Path = Path("/")) -> "tuple[str, bool, list[Item]]":
-    """(board id, whether it was detected, items). Falls back to the first known board."""
+    """(board id, whether it was detected, items). Falls back to the default board."""
     detected = detect_board(root)
-    board_id = board or detected or known_boards()[0]
+    board_id = board or detected or default_board()
     if board_id not in known_boards():
         raise ValueError(f"unknown board '{board_id}' (known: {', '.join(known_boards())})")
     profile = read_profile(boards_dir() / board_id / PROFILE_NAME)

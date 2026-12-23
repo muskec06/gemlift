@@ -13,8 +13,9 @@ from typing import Any
 
 from gemlift.onboard.artifact import RECORD as ARTIFACT
 from gemlift.onboard.artifact import ArtifactError
-from gemlift.onboard.doctor import Item, board_model, diagnose, format_item
+from gemlift.onboard.doctor import Item, board_model, diagnose, format_item, known_boards
 from gemlift.onboard.launch import RunError, launch
+from gemlift.onboard.reference import stage
 
 MAX_LINES = 20
 DEPLOYED = ".gemlift/artifacts"  # in the home folder, see gemlift/deploy.py
@@ -30,16 +31,20 @@ def verdict(items: "list[Item]") -> str:
     return "FAIL" if any(item.status == "fail" for item in items) else "OK"
 
 
-def run_models(deployed: Path, sudo: bool, root: Path = Path("/")) -> "tuple[list[Item], list[dict[str, Any]]]":
-    """Run every deployed or installed model once with random input: as this user, with `sudo` also as root.
+def run_models(
+    deployed: Path, sudo: bool, root: Path = Path("/"), reference: "Path | None" = None
+) -> "tuple[list[Item], list[dict[str, Any]]]":
+    """Run `reference` and every deployed or installed model once with random input: as this user, `sudo`: also as root.
 
     A normal user may lack access to the accelerator, so only a failure as root is a FAIL.
     """
     folders = sorted(path.parent for path in deployed.glob(f"*/*/{ARTIFACT}") if path.parent.suffix != ".part")
     folders += sorted(path.parent for path in root.glob(f"{INSTALLED}/{ARTIFACT}"))
-    if not folders:
-        return [Item("models", "", "unknown", "none deployed, nothing run; see docs/board-setup.md")], []
     items: list[Item] = []
+    if not folders:
+        items.append(Item("models", "", "unknown", "none deployed; see docs/board-setup.md"))
+    if reference is not None:
+        folders.insert(0, reference)
     records: list[dict[str, Any]] = []
     for folder in folders:
         for as_root in (False, True) if sudo else (False,):
@@ -97,10 +102,12 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"{exc}\nboard-test: FAIL")
         return 1
     if not detected and not args.board:
-        print(f"board not recognised: '{model}'. Name it with: --board {board_id}\nboard-test: FAIL")
+        print(f"board not recognised: '{model}'. Name it with --board: {', '.join(known_boards())}\nboard-test: FAIL")
         return 1
 
-    models, runs = run_models(Path.home() / DEPLOYED, args.sudo)
+    with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
+        Path(work).chmod(0o755)
+        models, runs = run_models(Path.home() / DEPLOYED, args.sudo, reference=stage(board_id, Path(work)))
     items += models
     now = datetime.now().astimezone()
     folder: Path = args.results / board_id / f"{now:%Y-%m-%d}-{args.commit}"

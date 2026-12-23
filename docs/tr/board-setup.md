@@ -46,8 +46,8 @@ kullanıcısıyla yaz. Edge AI adımları
 
 ## Karta derlenmiş bir model koy
 
-İlk çalıştırma için şart değil, ama hızlandırıcının çalıştığını görmek için
-gerekli. PC'de, oradaki `gemlift` klasöründe, Docker açıkken (`compile` yaklaşık
+İlk çalıştırma için gerekmez: test, kartın paketleriyle gelen derlenmiş bir
+modeli de çalıştırır. gemlift ile derlenmiş bir modeli denemek için gerekir. PC'de, oradaki `gemlift` klasöründe, Docker açıkken (`compile` yaklaşık
 4 dakika sürer):
 
 ```bash
@@ -78,7 +78,7 @@ git pull && bash scripts/board-test.sh --push --sudo
 ```
 
 `--sudo`, karttaki modelleri ikinci kez root olarak çalıştırır ve parolanı
-sorar; testin kendisi normal kullanıcında kalır. Kartta model yoksa yazma.
+sorar; testin kendisi normal kullanıcında kalır.
 
 Son satır `board-test: OK` veya `board-test: FAIL` olur. İkisi de işe yarar:
 üstünde `push: OK` varsa sonuç depodadır ve işin bitmiştir.
@@ -91,7 +91,8 @@ Son satır `board-test: OK` veya `board-test: FAIL` olur. İkisi de işe yarar:
 | `no remote core uses it` | 2. adım: overlay eksik ya da kart yeniden başlatılmamış |
 | Kendi kullanıcınla `model ... did not run` | Beklenebilir: T3 belgelerine göre hızlandırıcıya yalnızca root erişir |
 | root ile `model ... did not run` | Gerçek hata; nedeni aynı satırın devamında |
-| `none deployed, nothing run` | Kartta henüz model yok, yukarıdaki bölüme bak |
+| `model yolox-nano-lite-from-image/vendor ...` | Kartın paketleriyle gelen model. O çalışıp seninki çalışmıyorsa sorun derlemede; ikisi de çalışmıyorsa kurulumda |
+| `none deployed` | Kartta henüz senin modelin yok, yukarıdaki bölüme bak |
 | `this user cannot reach the accelerator` | Normal kullanıcıda beklenir; yalnızca uyarı |
 
 Kaydedilenler: sistem ve paket sürümleri, hızlandırıcının durumu, karttaki

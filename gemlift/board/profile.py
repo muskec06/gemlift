@@ -43,9 +43,23 @@ class Checks(Strict):
     access_paths: tuple[str, ...] = ()
 
 
+class ReferenceModel(Strict):
+    """A compiled model that comes with the board's packages; see gemlift/onboard/reference.py."""
+
+    name: str
+    model: str
+    compiled: str
+    input_name: str
+    input_dtype: Literal["float32", "uint8", "int8"]
+    input_shape: tuple[int, ...] = Field(min_length=1)
+    accelerated_parts: int = Field(gt=0)
+
+
 class BoardProfile(Strict):
     id: str = Field(pattern=BOARD_ID_PATTERN)
     name: str
+    default: bool = False
+    """Assumed where no board is recognised, e.g. on a PC. One profile has it."""
     soc: str
     cpu: str
     accelerator: Accelerator
@@ -53,6 +67,7 @@ class BoardProfile(Strict):
     reference_env: ReferenceEnv
     ssh: SshDefaults | None = None
     checks: Checks
+    reference_model: ReferenceModel | None = None
     confirm: tuple[str, ...] = ()
     """Fields that are documented but not yet measured on the board."""
 

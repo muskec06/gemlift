@@ -26,7 +26,13 @@ def run(root: Path, access: bool = True, python: str = "3.10.12") -> dict[str, I
 def as_strings(node: object) -> object:
     if isinstance(node, dict):
         return {key: as_strings(value) for key, value in node.items()}
-    return [as_strings(value) for value in node] if isinstance(node, list) else str(node)
+    return (
+        [as_strings(value) for value in node]
+        if isinstance(node, list)
+        else str(node).lower()
+        if isinstance(node, bool)
+        else str(node)
+    )
 
 
 def test_board_reader_agrees_with_yaml() -> None:
@@ -218,7 +224,7 @@ def test_script_needs_a_name_for_an_unknown_board(clone: Clone, board: Path) -> 
     write(board, "proc/device-tree/model", "Some Other Name\x00")
     code, lines = clone.board_test()
     assert code == 1
-    assert "Name it with: --board t3-gem-o1" in lines[0]
+    assert "Name it with --board: beagley-ai, t3-gem-o1" in lines[0]
     code, lines = clone.board_test("--board", "t3-gem-o1")
     assert code == 0
     assert any("profile expects Gemstone O1" in line for line in lines)

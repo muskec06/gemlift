@@ -2,8 +2,8 @@
 
 **Goal:** a second profile that is usable, not only written.
 
-**Needs:** the owner's choice of board. BeagleY-AI (same chip) was planned, but
-its accelerator software is an open question: see docs/second-board.md.
+**Needs:** the owner's choice of board. BeagleY-AI (same chip) was planned, and
+has a profile since D-048, untried: see docs/second-board.md.
 
 **To do**
 - boards/<id>/profile.yaml from documented facts; every field not measured goes under `confirm`.

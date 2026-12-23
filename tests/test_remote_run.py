@@ -8,11 +8,13 @@ import pytest
 from PIL import Image
 from typer.testing import CliRunner
 
+from gemlift.board import load_profile
 from gemlift.cli import app
 from gemlift.deploy import DeployError, Remote, deploy
 from gemlift.onboard import launch
 from gemlift.onboard.artifact import write_record
 from gemlift.onboard.board_test import run_models, summary_lines
+from gemlift.onboard.reference import stage
 from gemlift.remote_run import run_on_board
 from gemlift.report import Report, make_report, report_text, timing_measurements, write_report
 from tests.conftest import write
@@ -131,6 +133,27 @@ def test_board_test_runs_deployed_models(model: Path, board: Path, home: Path, t
     write(board, "runtime/onnxruntime.py", "raise OSError('no access')\n")
     items, records = run_models(deployed, False, board)
     assert (items[0].status, items[0].reason, records) == ("warn", "error: OSError: no access", [])
+
+
+def test_reference_model_of_the_image(board: Path, tmp_path: Path) -> None:
+    """Needs nothing deployed, and touches nothing of the image."""
+    assert stage("t3-gem-o1", tmp_path / "none", board) is None
+    given = load_profile("t3-gem-o1").reference_model
+    assert given is not None
+    write(board, given.model.lstrip("/"), "onnx")
+    write(board, f"{given.compiled.lstrip('/')}/subgraph_0_tidl_net.bin", "net")
+    install_runtime(board, True)
+    runtime = board / "runtime" / "onnxruntime.py"
+    runtime.write_text(runtime.read_text().replace('inputs["x"] * 2', f'inputs["{given.input_name}"]'))
+    before = sorted(board.rglob("*"))
+    folder = stage("t3-gem-o1", tmp_path / "work", board)
+    assert folder is not None
+    assert (folder / "tidl" / "subgraph_0_tidl_net.bin").read_text() == "net"
+    items, records = run_models(tmp_path / "nothing", False, board, folder)
+    assert [(item.name.split()[0], item.status) for item in items] == [("models", "unknown"), ("model", "ok")]
+    assert items[1].name.startswith("model yolox-nano-lite-from-image/vendor as ")
+    assert records[0]["ran_on"] == "accelerator"
+    assert [path for path in sorted(board.rglob("*")) if "__pycache__" not in path.parts] == before
 
 
 def test_a_hanging_model_is_stopped(model: Path, board: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
