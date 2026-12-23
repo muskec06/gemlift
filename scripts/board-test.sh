@@ -3,7 +3,8 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 # Runs ON THE BOARD: tests it and writes results/<board>/<date>-<commit>/.
 # Needs only bash, git and Python 3.10. Run as your normal user, not with sudo.
-# Usage: bash scripts/board-test.sh [--push] [--board <id>]
+# --sudo also runs the deployed models as root; it asks for your password.
+# Usage: bash scripts/board-test.sh [--push] [--sudo] [--board <id>]
 set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
@@ -12,8 +13,9 @@ args=()
 while [ $# -gt 0 ]; do
   case $1 in
     --push) push=1 ;;
+    --sudo) args+=(--sudo) ;;
     --board) [ $# -ge 2 ] || { echo "--board needs an id"; exit 2; }; args+=(--board "$2"); shift ;;
-    *) echo "usage: bash scripts/board-test.sh [--push] [--board <id>]"; exit 2 ;;
+    *) echo "usage: bash scripts/board-test.sh [--push] [--sudo] [--board <id>]"; exit 2 ;;
   esac
   shift
 done

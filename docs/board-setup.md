@@ -44,13 +44,41 @@ user, not as root. Edge AI steps follow the
    git config user.email "you@example.com"
    ```
 
+## Put a compiled model on the board
+
+Optional for the first run, needed to see the accelerator work. On the PC, in
+the `gemlift` folder there, with Docker running (`compile` takes about 4 minutes):
+
+```bash
+bash scripts/setup.sh
+```
+
+```bash
+uv run gemlift vendor fetch && uv run gemlift model fetch examples/yolox-nano-lite/gemlift.yaml
+```
+
+```bash
+uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml
+```
+
+The first line printed names the folder. Send it to the board (address over the
+USB cable: 192.168.7.2; otherwise the board's own):
+
+```bash
+uv run gemlift deploy artifacts/yolox-nano-lite/<key> --host 192.168.7.2
+```
+
 ## Every test run
 
 In the `gemlift` folder:
 
 ```bash
-git pull && bash scripts/board-test.sh --push
+git pull && bash scripts/board-test.sh --push --sudo
 ```
+
+`--sudo` runs the deployed models a second time as root and asks for your
+password; the test itself stays with your normal user. Leave it out if no model
+is deployed.
 
 The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 `push: OK` above it, the result is in the repository and you are done.
@@ -61,7 +89,10 @@ The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 | `commit failed; is git user.name ...` | Step 4 was skipped |
 | `board not recognised` | Add `--board t3-gem-o1` to the command |
 | `no remote core uses it` | Step 2: the overlay is missing or the board was not rebooted |
+| `model ... did not run` as your user | May be expected: T3 documents that only root reaches the accelerator |
+| `model ... did not run` as root | A real failure; the reason follows on the same line |
+| `none deployed, nothing run` | No model on the board yet, see the section above |
 | `this user cannot reach the accelerator` | Expected for a normal user; only a warning |
 
 What is recorded: system and package versions, accelerator state, your board
-user name and the time. No network details, no files.
+user name, the models run and the time. No network details, no files.

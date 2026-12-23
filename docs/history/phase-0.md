@@ -80,3 +80,10 @@
 - Result (PC emulation, 10 of the 20 calibration images, not accuracy): nano-lite 280 of 280 nodes, 81 of 83 confident CPU boxes also in emulation, 29 of 29 the other way. nano 358 of 367 nodes, lowest output correlation 0.803.
 - Decision: D-027 to D-030.
 - Open/problem: yolox-nano's 0.803 is not explained; 8-bit quantization is a guess. Nothing has run on the board.
+
+### phase-2/01-ssh-deploy — done (this commit)
+- What exists: gemlift/deploy.py (`Remote(host, user).run(script, stdin)`, `deploy(folder, remote)`, `code_archive`, `lib_folder`, `remote_folder`), gemlift/onboard/receive.py, tests/conftest.py (`board` fixture tree).
+- Next step will use: `code_archive` (the backend's on-board file joins it), `read_record`.
+- Run: `uv run gemlift deploy artifacts/<name>/<key> --host <board>`
+- Decision: D-031, D-032.
+- Open/problem: tried against a real SSH server on a PC with an imitated board tree, never on the board.

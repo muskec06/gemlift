@@ -3,8 +3,8 @@
 **Goal:** Artifacts of the sample model load on the real board.
 
 **To do**
-- scripts/board-test.sh gets a step that loads the artifacts with the board's runtime (copied by hand; deploy is phase 2) and records the result.
-- Phase report, phase 2 step files, STATUS and "Current phase" as in phase-0/05b.
+- scripts/board-test.sh runs deployed models and records the result (built in phase-2/04).
+- Phase report, STATUS and "Current phase" as in phase-0/05b.
 
 **Done when:** a green results folder that contains the load step; pushed.
 

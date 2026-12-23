@@ -8,8 +8,10 @@ from PIL import Image
 from typer.testing import CliRunner
 
 from gemlift.cli import app
-from gemlift.deploy import DeployError, Remote
+from gemlift.deploy import DeployError, Remote, deploy
+from gemlift.onboard import launch
 from gemlift.onboard.artifact import write_record
+from gemlift.onboard.board_test import run_models, summary_lines
 from gemlift.remote_run import run_on_board
 from tests.conftest import write
 
@@ -97,3 +99,34 @@ def test_cli_on_a_pc_says_why(model: Path) -> None:
     result = CliRunner().invoke(app, ["run", str(model), "--host", "board"])
     assert result.exit_code == 1
     assert "this machine is not a known board" in result.output
+
+
+def test_board_test_runs_deployed_models(model: Path, board: Path, home: Path, tmp_path: Path) -> None:
+    deployed = home / ".gemlift" / "artifacts"
+    assert [item.status for item in run_models(deployed, False, board)[0]] == ["unknown"]
+    deploy(model, REMOTE, str(board))
+    sudo = tmp_path / "bin" / "sudo"
+    sudo.write_text('#!/bin/sh\nexec "$@"\n')
+    sudo.chmod(0o755)
+    items, records = run_models(deployed, True, board)
+    assert [(item.status, item.value) for item in items] == [
+        ("ok", "accelerator (node runs: 1 accelerator, 0 cpu)")
+    ] * 2
+    assert items[1].name == "model small/abc as root"
+    assert len(records) == 2
+    lines = summary_lines("title", items)
+    assert sum("accelerator (node runs" in line for line in lines) == 2
+
+    install_runtime(board, False)
+    items, _ = run_models(deployed, True, board)
+    assert [item.status for item in items] == ["warn", "fail"]  # only root must reach the accelerator
+    write(board, "runtime/onnxruntime.py", "raise OSError('no access')\n")
+    items, records = run_models(deployed, False, board)
+    assert (items[0].status, items[0].reason, records) == ("warn", "error: OSError: no access", [])
+
+
+def test_a_hanging_model_is_stopped(model: Path, board: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    write(board, "runtime/onnxruntime.py", "import time\ntime.sleep(60)\n")
+    monkeypatch.setattr(launch, "LIMIT_S", 1)
+    with pytest.raises(launch.RunError, match="stopped after 1 s"):
+        launch.launch(model, tmp_path, root=board)

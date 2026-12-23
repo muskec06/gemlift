@@ -13,14 +13,17 @@ from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.onboard.profile import PROFILE_NAME, boards_dir, read_profile, text_at
 from gemlift.onboard.run import RECORD
 
-# $1: folder with gemlift, $2: environment file, rest: arguments of run.py.
+# $1: folder with gemlift, $2: environment file, $3: seconds, rest: arguments of run.py.
 # Root must not leave files behind that the normal user cannot read or delete.
 SCRIPT = """umask 022
-lib=$1 env=$2; shift 2
+lib=$1 env=$2 limit=$3; shift 3
 if [ -f "$env" ]; then . "$env"; fi
-PYTHONPATH="$lib${PYTHONPATH:+:$PYTHONPATH}" exec python3 -B -m gemlift.onboard.run "$@"
+PYTHONPATH="$lib${PYTHONPATH:+:$PYTHONPATH}" exec timeout --kill-after=10 "$limit" \\
+  python3 -B -m gemlift.onboard.run "$@"
 """
 LOG = "log.txt"
+LIMIT_S = 300
+TIMED_OUT = 124
 
 
 class RunError(Exception):
@@ -34,7 +37,7 @@ def launch(
     board = str(read_record(folder)["board"])
     env_file = text_at(read_profile(boards_dir() / board / PROFILE_NAME), "checks", "env_file")
     lib = Path(__file__).resolve().parents[2]
-    command = ["bash", "-c", SCRIPT, "gemlift-run", str(lib), str(root / env_file.lstrip("/"))]
+    command = ["bash", "-c", SCRIPT, "gemlift-run", str(lib), str(root / env_file.lstrip("/")), str(LIMIT_S)]
     command += [str(folder.resolve()), "--out", str(out.resolve()), "--root", str(root)]
     if inputs is not None:
         command += ["--inputs", str(inputs.resolve())]
@@ -42,6 +45,8 @@ def launch(
         result = subprocess.run([*(["sudo"] if sudo else []), *command], stdout=log, stderr=subprocess.PIPE)
         errors = result.stderr.decode(errors="replace")
         log.write(errors)
+    if result.returncode == TIMED_OUT:
+        raise RunError(f"stopped after {LIMIT_S} s without a result")
     if result.returncode != 0:
         lines = [line for line in errors.strip().splitlines() if line.strip()]
         ours = [line for line in lines if line.startswith("error: ")]

@@ -6,13 +6,22 @@ import argparse
 import getpass
 import json
 import sys
+import tempfile
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
+from gemlift.onboard.artifact import RECORD as ARTIFACT
+from gemlift.onboard.artifact import ArtifactError
 from gemlift.onboard.doctor import Item, board_model, diagnose, format_item
+from gemlift.onboard.launch import RunError, launch
 
 MAX_LINES = 20
+DEPLOYED = ".gemlift/artifacts"  # in the home folder, see gemlift/deploy.py
 ORDER = ("fail", "warn", "unknown")
+MODEL = "model "
+MAX_MODELS = 6
+MAX_REASON = 200
 HEADLINE = ("os", "image", "kernel", "python", "sdk")
 
 
@@ -20,12 +29,45 @@ def verdict(items: "list[Item]") -> str:
     return "FAIL" if any(item.status == "fail" for item in items) else "OK"
 
 
+def run_models(deployed: Path, sudo: bool, root: Path = Path("/")) -> "tuple[list[Item], list[dict[str, Any]]]":
+    """Run every deployed model once with random input: as this user, with `sudo` also as root.
+
+    A normal user may lack access to the accelerator, so only a failure as root is a FAIL.
+    """
+    folders = sorted(path.parent for path in deployed.glob(f"*/*/{ARTIFACT}") if path.parent.suffix != ".part")
+    if not folders:
+        return [Item("models", "", "unknown", "none deployed, nothing run; see docs/board-setup.md")], []
+    items: list[Item] = []
+    records: list[dict[str, Any]] = []
+    for folder in folders:
+        for as_root in (False, True) if sudo else (False,):
+            name = f"{MODEL}{folder.parent.name}/{folder.name[:6]} as {'root' if as_root else getpass.getuser()}"
+            problem = "fail" if as_root else "warn"
+            with tempfile.TemporaryDirectory(prefix="gemlift-") as out:
+                try:
+                    record = launch(folder, Path(out), sudo=as_root, root=root)
+                except (ArtifactError, RunError, OSError) as exc:
+                    items.append(Item(name, "did not run", problem, str(exc)[:MAX_REASON]))
+                    continue
+            records.append(record)
+            nodes = record["node_runs"]
+            used = record["ran_on"] in ("accelerator", "accelerator+cpu")
+            reason = "" if used else "the accelerator was not used"
+            value = f"{record['ran_on']} (node runs: {nodes['accelerator']} accelerator, {nodes['cpu']} cpu)"
+            items.append(Item(name, value, "ok" if used else problem, reason))
+    return items, records
+
+
 def summary_lines(title: str, items: "list[Item]") -> "list[str]":
     """At most MAX_LINES lines; problems first, the last line is the verdict."""
     values = {item.name: item.value for item in items}
     head = [title, " | ".join(f"{name} {values.get(name) or '?'}" for name in HEADLINE)]
     problems = [format_item(item) for status in ORDER for item in items if item.status == status]
-    passed = [item.name for item in items if item.status == "ok"]
+    ran = [item for item in items if item.status == "ok" and item.name.startswith(MODEL)]
+    passed = [item.name for item in items if item.status == "ok" and item not in ran]
+    head += [format_item(item) for item in ran[:MAX_MODELS]]
+    if len(ran) > MAX_MODELS:
+        head.append(f"... {len(ran) - MAX_MODELS} more models in summary.json")
     room = MAX_LINES - len(head) - 2
     if len(problems) > room:
         hidden = len(problems) - room + 1
@@ -39,6 +81,7 @@ def main(argv: "list[str] | None" = None) -> int:
     parser.add_argument("--commit", required=True)
     parser.add_argument("--modified", action="store_true", help="the checkout has local changes")
     parser.add_argument("--board", help="board id, when the device tree is not recognised")
+    parser.add_argument("--sudo", action="store_true", help="run the deployed models as root too")
     parser.add_argument("--folder-file", type=Path, required=True, help="the result folder's path is written here")
     args = parser.parse_args(argv)
 
@@ -55,6 +98,8 @@ def main(argv: "list[str] | None" = None) -> int:
         print(f"board not recognised: '{model}'. Name it with: --board {board_id}\nboard-test: FAIL")
         return 1
 
+    models, runs = run_models(Path.home() / DEPLOYED, args.sudo)
+    items += models
     now = datetime.now().astimezone()
     folder: Path = args.results / board_id / f"{now:%Y-%m-%d}-{args.commit}"
     folder.mkdir(parents=True, exist_ok=True)
@@ -67,7 +112,8 @@ def main(argv: "list[str] | None" = None) -> int:
         "modified": args.modified,
         "user": getpass.getuser(),
         "result": verdict(items),
-        "doctor": [item._asdict() for item in items],
+        "items": [item._asdict() for item in items],
+        "runs": runs,
     }
     (folder / "summary.json").write_text(json.dumps(record, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     text = "\n".join(summary_lines(f"{board_id} {now:%Y-%m-%d %H:%M} commit {commit}", items)) + "\n"

@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** [phase-2/04-board-test-models](steps/phase-2/04-board-test-models.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** [phase-2/05-phase2-gate](steps/phase-2/05-phase2-gate.md) (no board needed). As soon as a results/ folder exists: [phase-0/05b-phase0-gate](steps/phase-0/05b-phase0-gate.md)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phase 2 interim](reports/2026-12-23-phase-2-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -39,10 +39,16 @@ Rules: CLAUDE.md → "Session routine".
 | [01-ssh-deploy](steps/phase-2/01-ssh-deploy.md) | done |
 | [02-onboard-runner](steps/phase-2/02-onboard-runner.md) | done |
 | [03-run-command](steps/phase-2/03-run-command.md) | done |
-| [04-board-test-models](steps/phase-2/04-board-test-models.md) | pending |
+| [04-board-test-models](steps/phase-2/04-board-test-models.md) | done |
 | [05-phase2-gate](steps/phase-2/05-phase2-gate.md) | pending |
 
 ## Handoff notes (last 3)
+
+### phase-2/04-board-test-models — done (this commit)
+- What exists: `run_models(deployed, sudo, root)` in gemlift/onboard/board_test.py, `board-test.sh --sudo`, 300 s limit per model in launch.py, summary.json fields `items` (was `doctor`) and `runs`.
+- Next step will use: `model ...` lines of summary.txt.
+- Board: docs/board-setup.md once, deploy yolox-nano-lite from the PC, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK`, `board-test: OK` and a line `ok model yolox-nano-lite/... as root: accelerator`.
+- Decision: D-036. One board run serves the gates 0/05b, 1/05 and 2/05.
 
 ### phase-2/03-run-command — done (this commit)
 - What exists: gemlift/remote_run.py (`run_on_board(folder, remote, images, out, sudo)`), gemlift/onboard/launch.py (`launch(folder, out, inputs, sudo, root)`, `RunError`), CLI `run`; board_runtime.py is loaded by path (`run.load_runtime`), so it works from a git clone too.
@@ -57,13 +63,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run pytest -q -m slow` (Docker, vendor files)
 - Decision: D-033, D-034.
 - Open/problem: the timestamp and profile formats are measured in host emulation only; the board's ONNX Runtime package may differ.
-
-### phase-2/01-ssh-deploy — done (this commit)
-- What exists: gemlift/deploy.py (`Remote(host, user).run(script, stdin)`, `deploy(folder, remote)`, `code_archive`, `lib_folder`, `remote_folder`), gemlift/onboard/receive.py, tests/conftest.py (`board` fixture tree).
-- Next step will use: `code_archive` (the backend's on-board file joins it), `read_record`.
-- Run: `uv run gemlift deploy artifacts/<name>/<key> --host <board>`
-- Decision: D-031, D-032.
-- Open/problem: tried against a real SSH server on a PC with an imitated board tree, never on the board.
 
 ## Tried and rejected
 - (none)
