@@ -7,3 +7,12 @@
 - Board: docs/board-setup.md, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
 - Decision: D-044 to D-046. `compile` warns under 0.95 correlation; a stopped gemlift now stops its container.
 - Open/problem: owner decisions open: upstream proposals, second board, camera version of the application.
+
+### phase-0/04 follow-up, phase-6/02 profile — awaiting board (this commit)
+- What exists: gemlift/onboard/reference.py (`stage`): the board test also runs the compiled model of the image; failed runs put their log into summary.json (`failures`); boards/beagley-ai/profile.yaml.
+- Checked with T3's real arm64 packages under QEMU, up to the hardware: docs/ecosystem.md, "Board packages".
+- Next step will use: results/ of the first board run; `model yolox-nano-lite-from-image/vendor` says whether the setup works.
+- Board: docs/board-setup.md, section "Once" only, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
+- `run`, `measure`, `accuracy` with `--sudo` ask for the board's password (`ask_password` in remote_run.py); doctor reads the image version from `checks.image_file`.
+- Photos stored sideways (EXIF) are turned (`open_upright` in preprocess.py); the application gives its results to the user who called sudo. Artifacts compiled before get a new key: compile again.
+- Decision: D-047, D-048 (replaces D-045), D-049.

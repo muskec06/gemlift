@@ -72,9 +72,23 @@ bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
 | `tensor_bits: 16` | Derleyici 17 dakikada bitirmedi |
 
 Bu sonuç her model için geçerli değildir. Bir sınıflandırma modeli olan
-MobileNet v2'de korelasyon, kanal başına bir ölçekle 0,75'ten 0,97'ye, 16 bitle
-0,996'ya çıkar ve derleme iki dakikadan kısa sürer:
-`examples/mobilenet-v2/gemlift.yaml`. Önce bunları kendi modelinde dene.
+MobileNet v2'de iki ayar da işe yarar, derleme de iki dakikadan kısa sürer
+(`examples/mobilenet-v2/gemlift.yaml`):
+
+| Ayar | En düşük korelasyon | CPU ile aynı en iyi sınıf, 100 görüntü |
+| --- | --- | --- |
+| Katman başına bir ölçek | 0,75 | 42 |
+| Kanal başına bir ölçek | 0,97 | 81 |
+| `tensor_bits: 16`, katman başına bir ölçek | 0,996 | 92 |
+
+16 bitin kartta ne kadar zaman aldığı ölçülmedi. Sınıflandırma modelinde aynı
+kalan cevapları kendin say; etiket gerekmez:
+
+```bash
+uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml
+```
+
+En az 100 görüntü kullan: on görüntüde en kötü ayar ikinciden iyi görünmüştü.
 
 İşe yaramazsa hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
 karşılığı YOLOX-nano-lite: 83 emin kutunun 81'i korunur.

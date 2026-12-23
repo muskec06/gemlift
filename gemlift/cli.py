@@ -15,6 +15,7 @@ import typer
 
 from gemlift import __version__
 from gemlift.accuracy import LabelError
+from gemlift.agreement import AgreementError, measure_agreement
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.baseline import (
     CompareError,
@@ -240,6 +241,25 @@ def accuracy_command(
     typer.echo(f"{report_text(report)}\nreport: {path}")
 
 
+@app.command("agreement")
+def agreement_command(
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    images: Path = typer.Option(..., help="Folder of images, or a list (YAML) of fetched ones. Take 100 or more."),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and images."),
+    vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
+) -> None:
+    """How often a compiled classification model gives the CPU's answer, in emulation on this PC."""
+    try:
+        result = measure_agreement(folder, image_paths(images, models_dir), vendor_dir)
+    except (SchemaError, ArtifactError, ToolchainError, AgreementError, FetchError, OSError, ValueError) as exc:
+        _fail(exc)
+    typer.echo(f"{result.images} images, emulation on this PC against CPU:")
+    typer.echo(f"  same best class: {result.best}")
+    typer.echo(f"  CPU's best class among the emulation's best five: {result.best_five}")
+    if result.images < 100:
+        typer.echo("note: under 100 images the numbers can mislead")
+
+
 @app.command("compare")
 def compare_command(
     new: Path = typer.Argument(..., help=f"{MEASUREMENTS} written by 'measure' or 'accuracy'."),
@@ -305,6 +325,8 @@ def _compile_text(done: Compiled) -> str:
         f"(subgraphs: {result.subgraphs})",
     ]
     lines += [f"  cpu  {node.op} {node.name}: {node.reason}" for node in result.cpu_nodes]
+    if result.offloaded == 0:
+        lines.append("warning: nothing runs on the accelerator; this model will be as slow as without it")
     lines.append(f"emulation on this PC against CPU, {result.emulated_inputs} inputs:")
     if boxes := result.detections:
         lines.append(f"  {boxes.cpu_found} of {boxes.cpu} confident CPU boxes also in emulation")

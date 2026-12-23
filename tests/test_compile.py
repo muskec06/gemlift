@@ -93,11 +93,11 @@ def fake_worker(monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
 
 def test_low_correlation_is_a_warning() -> None:
-    def text(correlation: float) -> str:
+    def text(correlation: float, offloaded: int = 1) -> str:
         output = {"name": "y", "same_shape": True, "correlation": correlation}
         result = {
             "nodes": 1,
-            "offloaded": 1,
+            "offloaded": offloaded,
             "subgraphs": 1,
             "cpu_nodes": [],
             "detections": None,
@@ -108,6 +108,7 @@ def test_low_correlation_is_a_warning() -> None:
 
     assert "warning: under 0.95" in text(0.8)
     assert "warning" not in text(0.99)
+    assert "warning: nothing runs on the accelerator" in text(0.99, offloaded=0)
 
 
 def test_compile_reuse_and_repair(manifest: Path, fake_worker: list[str]) -> None:

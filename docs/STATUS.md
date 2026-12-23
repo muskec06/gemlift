@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-23 phases 4 to 6 interim](reports/2026-12-23-phase-5-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -77,12 +77,19 @@ Rules: CLAUDE.md → "Session routine".
 
 ## Handoff notes (last 3)
 
+### phase-3/02 agreement for classification — done (this commit)
+- What exists: gemlift/agreement.py (`measure_agreement`), command `agreement`; `compile` warns when no node is on the accelerator.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 81 and 99 of 100.
+- Decision: D-054.
+- Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.
+
 ### phase-2/02 free input sizes, phase-5/01 third example — done (this commit)
 - What exists: `fix_input` in backends/tidl/worker.py; examples/mobilenet-v2 (100 of 100 nodes in emulation, correlation 0.97).
 - Next step will use: results/ of the first board run; the owner has no board at hand now.
 - Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
 - Decision: D-052, D-053. The owner said not to send the upstream patches for now.
-- Open/problem: no accuracy command for classification yet; artifacts compiled before get a new key.
+- Open/problem: artifacts compiled before get a new key.
 
 ### phase-0/04 emulated board test, phase-5/02 patches — done (this commit)
 - What exists: scripts/board-image-test.sh (image in scripts/board-image/); docs/upstream/*.patch against t3gemstone/docs 986321e, nothing sent.
@@ -90,15 +97,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `bash scripts/board-image-test.sh` (first run 10 to 20 minutes); expect `board-image-test: OK`.
 - Decision: D-051.
 - Open/problem: owner approval for patch 1; patch 2 waits for a board run.
-
-### phase-0/04 follow-up, phase-6/02 profile — awaiting board (this commit)
-- What exists: gemlift/onboard/reference.py (`stage`): the board test also runs the compiled model of the image; failed runs put their log into summary.json (`failures`); boards/beagley-ai/profile.yaml.
-- Checked with T3's real arm64 packages under QEMU, up to the hardware: docs/ecosystem.md, "Board packages".
-- Next step will use: results/ of the first board run; `model yolox-nano-lite-from-image/vendor` says whether the setup works.
-- Board: docs/board-setup.md, section "Once" only, then `git pull && bash scripts/board-test.sh --push --sudo`; expect `push: OK` and `board-test: OK`.
-- `run`, `measure`, `accuracy` with `--sudo` ask for the board's password (`ask_password` in remote_run.py); doctor reads the image version from `checks.image_file`.
-- Photos stored sideways (EXIF) are turned (`open_upright` in preprocess.py); the application gives its results to the user who called sudo. Artifacts compiled before get a new key: compile again.
-- Decision: D-047, D-048 (replaces D-045), D-049.
 
 ## Tried and rejected
 - Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.

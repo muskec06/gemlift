@@ -71,10 +71,24 @@ tried:
 | `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, 36 of the 307 places kept; still not usable |
 | `tensor_bits: 16` | The compiler had not finished after 17 minutes |
 
-This is not the rule for every model. MobileNet v2, a classification model, goes
-from a correlation of 0.75 to 0.97 with one scale per channel and to 0.996 with 16
-bits, and compiles in under two minutes: `examples/mobilenet-v2/gemlift.yaml`.
-Try them on your model first.
+This is not the rule for every model. For MobileNet v2, a classification model,
+both settings help, and it compiles in under two minutes
+(`examples/mobilenet-v2/gemlift.yaml`):
+
+| Setting | Lowest correlation | Same best class as the CPU, 100 images |
+| --- | --- | --- |
+| One scale per layer | 0.75 | 42 |
+| One scale per channel | 0.97 | 81 |
+| `tensor_bits: 16` with one scale per layer | 0.996 | 92 |
+
+The time 16 bits cost on the board has not been measured. For a classification
+model count the answers yourself; labels are not needed:
+
+```bash
+uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml
+```
+
+Take 100 images or more: on ten, the worst setting looked better than the second.
 
 If they do not help, take a variant trained for accelerators, here YOLOX-nano-lite:
 81 of 83 confident boxes are kept.
