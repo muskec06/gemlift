@@ -29,7 +29,7 @@ command line tool (TIDLRunner) starts at 11.1.
 - D-012 to D-016 (docs/DECISIONS.md).
 
 ## Risks and open points
-- TI's download server refuses cloud sessions → vendor steps run on the owner's PC.
+- Corrected later that day: vendor downloads work in cloud sessions too (D-020).
 - TIDLRunner covers much of phases 1 and 3 from SDK 11.1 on → review the plan when the board image moves.
 - The 10.4 ms / 0.3749 baseline used a 67-image set that is not identified → owner asks the T3 team before phase 3.
 

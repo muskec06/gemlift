@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+# Vendor files a compile needs (D-012). URLs as in setup.sh of edgeai-tidl-tools
+# tag 11_00_06_00. SHA256 values are in vendor.sha256, written by "gemlift vendor record".
+# Changing the release means a new vendor.sha256: delete the old one in the same commit.
+backend: tidl
+release: "11_00_06_00"
+license_note: Texas Instruments files under TI's own license terms, for use with TI devices only.
+files:
+  - name: tidl_tools.tar.gz
+    url: https://software-dl.ti.com/jacinto7/esd/tidl-tools/11_00_06_00/TIDL_TOOLS/AM67A/tidl_tools.tar.gz
+    purpose: compiler and host emulation for AM67A
+  - name: onnxruntime_tidl-1.15.0-cp310-cp310-linux_x86_64.whl
+    url: https://software-dl.ti.com/jacinto7/esd/tidl-tools/11_00_06_00/OSRT_TOOLS/X86_64_LINUX/UBUNTU_22_04/onnxruntime_tidl-1.15.0-cp310-cp310-linux_x86_64.whl
+    purpose: ONNX Runtime with the TIDL compilation provider (Python 3.10)

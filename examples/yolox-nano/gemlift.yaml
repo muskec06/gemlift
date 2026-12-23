@@ -1,9 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 # YOLOX-nano from the YOLOX authors' release (COCO, 80 classes).
-# Not the YOLOX-nano-lite of docs/PROJECT.md section 4: that file is only on
-# TI's download server, which refuses cloud sessions, so its hash could not be
-# recorded (D-014). This model is close, not identical: results differ.
 name: yolox-nano
 task: detection
 format: onnx

@@ -39,10 +39,11 @@ def write_manifest(folder: Path, **changes: Any) -> Path:
     return path
 
 
-def test_example_passes_check() -> None:
-    result = runner.invoke(app, ["model", "check", str(EXAMPLE)])
+@pytest.mark.parametrize("name", ["yolox-nano", "yolox-nano-lite"])
+def test_example_passes_check(name: str) -> None:
+    result = runner.invoke(app, ["model", "check", str(ROOT / "examples" / name / "gemlift.yaml")])
     assert result.exit_code == 0
-    assert result.output.endswith("yolox-nano: manifest OK\n")
+    assert result.output.endswith(f"{name}: manifest OK\n")
 
 
 @pytest.mark.parametrize(

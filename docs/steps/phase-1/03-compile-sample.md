@@ -11,6 +11,6 @@
 - Result says how many nodes were offloaded, how many subgraphs, what stayed on the CPU; compare with the support report.
 - `slow` test: host emulation output against plain CPU output.
 
-**Done when:** the owner's PC run succeeds and its summary is in the handoff note.
+**Done when:** a compile of examples/yolox-nano-lite succeeds and its summary is in the handoff note.
 
 **Out of scope:** running on the board, tuning accuracy.

@@ -17,10 +17,13 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-010 | 2026-12-23 | planning | Independent project: no "official" wording; publishing outside the repo needs the owner's approval | Avoids confusion with T3 Foundation and TI |
 | D-011 | 2026-12-23 | planning | Repo in English; user guides also in Turkish under docs/tr/ | Main audience is the Turkish Gemstone community |
 | D-012 | 2026-12-23 | 0/01 | TIDL backend targets edgeai-tidl-tools 11_00_06_00 directly; TIDLRunner only if the board image moves to 11.1+ | Board runs SDK 11.0; TIDLRunner branches start at 11.1 and versions must match |
-| D-013 | 2026-12-23 | 0/01 | Vendor downloads and `slow` tests run on the owner's PC, not in cloud sessions | software-dl.ti.com answers 403 to cloud sessions |
-| D-014 | 2026-12-23 | 0/03 | Example model is the YOLOX authors' yolox_nano.onnx (Apache-2.0), not TI's YOLOX-nano-lite | TI file could not be downloaded here to record its hash; the lite manifest is added from the owner's PC before phase 3 |
+| D-013 | 2026-12-23 | 0/01 | Vendor downloads and `slow` tests run on the owner's PC, not in cloud sessions | software-dl.ti.com answers 403 to cloud sessions → replaced by D-020 |
+| D-014 | 2026-12-23 | 0/03 | Example model is the YOLOX authors' yolox_nano.onnx (Apache-2.0), not TI's YOLOX-nano-lite | TI file could not be downloaded here to record its hash; the lite manifest is added from the owner's PC before phase 3 → replaced by D-021 |
 | D-015 | 2026-12-23 | 0/04 | Board side reads profile.yaml with a small strict reader (gemlift/onboard/profile.py), tested against PyYAML | No PyYAML on the board (D-006); one profile file, not two |
 | D-016 | 2026-12-23 | 0/04 | board-test verdict is FAIL only on a failed item; version mismatch, no root access and unknown values are warnings; nothing is recorded without a device tree | A PC run can never become a board result |
 | D-017 | 2026-12-23 | 0/05a | Phase 1 steps that need no board start before the phase 0 gate; the gate still closes phase 0 | Work does not stall on the board; D-005 unchanged |
 | D-018 | 2026-12-23 | 1/02 | Support report has three states (accelerator, doubtful, cpu) and is always labelled "expected"; the operator table is our own YAML of facts per tidl-tools release | Documentation cannot prove placement; no vendor text copied |
 | D-019 | 2026-12-23 | 1/02 | New PC-side dependency onnx (Apache-2.0); only gemlift/model/graph.py imports it | Needed to read models; one place to change |
+| D-020 | 2026-12-23 | 1/01a | Vendor downloads and `slow` tests can run in cloud sessions as well as on the owner's PC | D-013 was wrong: the server refuses curl only; gemlift's own download works, and Docker can be started |
+| D-021 | 2026-12-23 | 1/01a | Two example models: YOLOX-nano (Apache-2.0) and TI's YOLOX-nano-lite; the lite model is the sample for compile and baseline | Its SHA256 could be recorded after all |
+| D-022 | 2026-12-23 | 1/01a | Vendor hashes live in vendor.sha256 next to vendor.yaml; recorded once, never overwritten by a command | A changed vendor file must be noticed |

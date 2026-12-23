@@ -6,6 +6,7 @@ from collections import Counter
 from enum import Enum
 from typing import Protocol
 
+from gemlift.backends.vendor import VendorSet
 from gemlift.model.graph import Graph
 from gemlift.schema import Strict
 
@@ -50,3 +51,5 @@ class SupportReport(Strict):
 
 class Backend(Protocol):
     def support_report(self, graph: Graph) -> SupportReport: ...
+
+    def vendor(self) -> VendorSet: ...

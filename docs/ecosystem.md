@@ -44,5 +44,5 @@ RTOSes). Those that touch Edge AI, packaging or deployment (last push):
 - Not covered by any tool found: compile pinned to the board's own version,
   proof that the accelerator ran, a no-install runner on the board, a recorded
   baseline, model + application as one .deb.
-- `software-dl.ti.com` (tidl-tools, model zoo) answers 403 to cloud sessions;
-  phase 1 vendor downloads and `slow` tests must run on the owner's PC.
+- `software-dl.ti.com` (tidl-tools, model zoo) refuses `curl` with 403 but
+  serves gemlift's own download, also from cloud sessions (D-020).
