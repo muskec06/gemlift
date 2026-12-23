@@ -3,17 +3,22 @@
 """Command line entry point."""
 
 import json
+from pathlib import Path
 from typing import NoReturn
 
 import typer
 
 from gemlift import __version__
 from gemlift.board import BoardProfile, list_profiles, load_profile
+from gemlift.model import FetchError, fetch_model, load_manifest
+from gemlift.model.manifest import missing_optional
 from gemlift.schema import SchemaError
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
 board_app = typer.Typer(no_args_is_help=True, help="Board profiles.")
 app.add_typer(board_app, name="board")
+model_app = typer.Typer(no_args_is_help=True, help="Model manifests (gemlift.yaml).")
+app.add_typer(model_app, name="model")
 
 
 def _fail(error: Exception) -> NoReturn:
@@ -83,3 +88,28 @@ def _profile_text(profile: BoardProfile) -> str:
     if profile.confirm:
         rows.append(("unconfirmed", ", ".join(profile.confirm)))
     return "\n".join(f"{key + ':':<13}{value}" for key, value in rows)
+
+
+@model_app.command("check")
+def model_check(manifest: Path = typer.Argument(..., help="Path to gemlift.yaml.")) -> None:
+    """Validate a manifest. Exit code 1 if something is missing or wrong."""
+    try:
+        model = load_manifest(manifest)
+    except SchemaError as exc:
+        _fail(exc)
+    for note in missing_optional(model):
+        typer.echo(f"note: {note}")
+    typer.echo(f"{model.name}: manifest OK")
+
+
+@model_app.command("fetch")
+def model_fetch(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
+    models_dir: Path = typer.Option(Path("models"), help="Download folder."),
+) -> None:
+    """Download the model and verify its SHA256."""
+    try:
+        result = fetch_model(load_manifest(manifest), models_dir)
+    except (SchemaError, FetchError) as exc:
+        _fail(exc)
+    typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
