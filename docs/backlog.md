@@ -17,3 +17,6 @@ Weighed and dropped:
   layer, and its simulator prints no times. Only a board can tell.
 - Models whose license is AGPL as examples: gemlift itself is Apache-2.0. Users can
   still bring their own.
+- `model init` guessing `format: yolox` from the output's shape: other YOLO
+  versions, and YOLOX exported with decoding, have the same shape with other
+  contents. The boxes would be wrong without an error.
