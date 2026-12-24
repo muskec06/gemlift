@@ -175,6 +175,17 @@ photos/207/dog.jpg
 
 gemlift ships no such set: the usual one, ImageNet, may not be passed on.
 
+### Keep it on one page
+
+`page` puts what is known about a compiled model into one HTML file: which layers
+stay on the CPU, the newest results of `accuracy` and `measure`, the images of the
+last `try`, and the settings. It says where each number was measured, and says so
+if the board was not used. The file contains small copies of your images.
+
+```bash
+uv run gemlift page artifacts/yolox-nano-lite/<key>
+```
+
 ## 5. Vendor settings
 
 Options of the compiler go into the section `compile.options`, with the names of

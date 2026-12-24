@@ -64,3 +64,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift package examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --version 1.0.0 --maintainer "You <you@example.com>"`
 - Decision: D-059, D-060.
+
+### phase-7/02 `try` — done (this commit)
+- What exists: gemlift/answers.py (`check`, `image_outputs`, `class_names`, `answer`), command `try --on emulation|cpu|board --draw`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift try examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --image photo.jpg`
+- Decision: none.

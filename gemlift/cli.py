@@ -41,6 +41,7 @@ from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.package import PackageError, build, package_name
+from gemlift.page import ANSWERS, model_page
 from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
@@ -208,10 +209,16 @@ def try_command(
         else:
             run = run_on_pc(folder, images, target, place.value, vendor_dir)
         typer.echo(f"ran on: {run['ran_on']}{'' if place is Place.board else ', on this PC'}")
+        entries: list[dict[str, str]] = []
         for index, path in enumerate(images):
             drawing = target / f"{index:04d}-{path.stem}.boxes.png" if draw else None
             outputs = image_outputs(target, index)
-            typer.echo(f"{path.name}: {answers.answer(model, record, names, outputs, path, min_score, drawing)}")
+            text = answers.answer(model, record, names, outputs, path, min_score, drawing)
+            typer.echo(f"{path.name}: {text}")
+            picture = drawing if drawing and drawing.is_file() else path
+            entries.append({"image": path.name, "answer": text, "picture": str(picture.resolve())})
+        said = {"key": record["key"], "ran_on": run["ran_on"], "board": run["board"], "answers": entries}
+        (target / ANSWERS).write_text(json.dumps(said, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, OSError, ValueError) as exc:
         _fail(exc)
     typer.echo(f"outputs: {target}")
@@ -385,6 +392,23 @@ def compare_command(
     typer.echo(comparison_text(rows, report, reference))
     if not passed(rows):
         raise typer.Exit(1)
+
+
+@app.command("page")
+def page_command(
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    out: Path = typer.Option(Path("out"), help="Folder with the results of 'try', 'measure' and 'accuracy'."),
+) -> None:
+    """Write one HTML file about a compiled model: layers, measurements, answers. It contains the images of 'try'."""
+    try:
+        text = model_page(folder, out)
+        name = read_record(folder)["name"]
+        path = out / f"{name}-{folder.resolve().name}.html"
+        out.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    except (SchemaError, ArtifactError, OSError) as exc:
+        _fail(exc)
+    typer.echo(f"written: {path}")
 
 
 @app.command("package")

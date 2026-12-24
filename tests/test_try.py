@@ -42,7 +42,7 @@ def attempt(
         for index, image in enumerate(images):
             for number, output in enumerate(outputs):
                 np.save(out / f"{index:04d}-{image.stem}.{number}.npy", output)
-        return {"ran_on": place}
+        return {"ran_on": place, "board": None}
 
     monkeypatch.setattr(cli, "run_on_pc", fake)
     command = ["try", str(path), str(folder), "--image", str(photos)]

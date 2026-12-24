@@ -174,6 +174,17 @@ photos/207/dog.jpg
 
 gemlift böyle bir küme vermez: yaygın olanı, ImageNet, başkasına aktarılamaz.
 
+### Hepsi tek sayfada
+
+`page`, derlenmiş model hakkında bilinenleri tek bir HTML dosyasına koyar: CPU'da
+kalan katmanlar, `accuracy` ve `measure` komutlarının en yeni sonuçları, son `try`
+görüntüleri ve ayarlar. Her sayının nerede ölçüldüğünü yazar; kart kullanılmadıysa
+bunu da söyler. Dosyada görüntülerinin küçük kopyaları bulunur.
+
+```bash
+uv run gemlift page artifacts/yolox-nano-lite/<key>
+```
+
 ## 5. Derleyici ayarları
 
 Derleyicinin seçenekleri `compile.options` bölümüne,
