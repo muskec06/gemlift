@@ -120,3 +120,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --track`
 - Decision: D-068.
+
+### phase-9/03 counting — done (this commit)
+- What exists: gemlift/apps/count.py (`parse_area`, `Counts`); `--only`; lines and sums on the page.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `<program> street.mp4 --count door=0.5,0,0.5,1`
+- Decision: D-070.

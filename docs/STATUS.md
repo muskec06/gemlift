@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-24 phase 9 interim](reports/2026-12-24-phase-9-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -102,23 +102,23 @@ Rules: CLAUDE.md → "Session routine".
 | [02-tracking](steps/phase-9/02-tracking.md) | done |
 | [03-counting](steps/phase-9/03-counting.md) | done |
 | [04-events](steps/phase-9/04-events.md) | done |
-| [05-pose](steps/phase-9/05-pose.md) | partial |
-| [06-segmentation](steps/phase-9/06-segmentation.md) | partial |
+| [05-pose](steps/phase-9/05-pose.md) | done |
+| [06-segmentation](steps/phase-9/06-segmentation.md) | done |
 
 ## Handoff notes (last 3)
 
-### phase-9/05 pose and 06 segmentation — partial (this commit)
-- What exists: gemlift/classmap.py, gemlift/regions.py, apps/segment.py; `format: boxes_points`, `compile.cpu_from`; two examples.
-- Next step will use: `read_class_map(outputs, size, shape, letterbox, grid)`, `Found.points`.
+### phase-9/05 pose and 06 segmentation — done (this commit)
+- What exists: gemlift/classmap.py (`read_class_map`), gemlift/regions.py (mIoU), apps/segment.py; `format: boxes_points`, `Found.points`, `compile.cpu_from`; examples yolox-pose-tiny-lite and deeplabv3plus-mobilenetv2
+- Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-072 to D-074.
-- Left: accuracy of both in emulation (into both own-model.md), the slow tests with the new examples.
+- Open/problem: how long the pose model's box step takes on the board's CPU.
 
 ### phase-9/04 events — done (this commit)
 - What exists: gemlift/apps/send.py (`Sender`), `--send HOST:PORT`.
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --count door=0.5,0,0.5,1 --send 192.168.7.1:9000`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-071.
 
 ### phase-9/01 tiles — done (this commit)
@@ -126,12 +126,6 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift accuracy <gemlift.yaml> artifacts/<name>/<key> --on cpu --tiles 2x1`
 - Decision: D-068, D-069.
-
-### phase-9/03 counting — done (this commit)
-- What exists: gemlift/apps/count.py (`parse_area`, `Counts`); `--only`; lines and sums on the page.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `<program> street.mp4 --count door=0.5,0,0.5,1`
-- Decision: D-070.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

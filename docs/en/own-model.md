@@ -212,8 +212,8 @@ Both on the PC, 100 images:
 
 | Example | CPU, not compiled | Emulation |
 | --- | --- | --- |
-| Pose, `pose_map_50` / `pose_map_50_95` | 0.774 / 0.428 | not measured yet |
-| Segmentation, `miou` / `pixel_accuracy` | 0.493 / 0.861 | not measured yet |
+| Pose, `pose_map_50` / `pose_map_50_95` | 0.774 / 0.428 | 0.781 / 0.410 |
+| Segmentation, `miou` / `pixel_accuracy` | 0.493 / 0.861 | 0.473 / 0.863 |
 
 The model zoo states 0.578 mean IoU on its own, larger set; on 300 other images we
 got 0.523. With few images a rare class weighs as much as a common one.

@@ -212,8 +212,8 @@ sırada arka plan durur; tek çıktısı her pikselin sınıfı ya da sınıf ba
 
 | Örnek | CPU, derlenmemiş | Emülasyon |
 | --- | --- | --- |
-| Duruş, `pose_map_50` / `pose_map_50_95` | 0,774 / 0,428 | henüz ölçülmedi |
-| Segmentasyon, `miou` / `pixel_accuracy` | 0,493 / 0,861 | henüz ölçülmedi |
+| Duruş, `pose_map_50` / `pose_map_50_95` | 0,774 / 0,428 | 0,781 / 0,410 |
+| Segmentasyon, `miou` / `pixel_accuracy` | 0,493 / 0,861 | 0,473 / 0,863 |
 
 Model listesi kendi, daha büyük kümesinde 0,578 ortalama IoU verir; başka 300 görüntüde
 biz 0,523 bulduk. Görüntü az olunca nadir bir sınıf, sık görülen kadar ağırlık taşır.
