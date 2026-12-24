@@ -4,8 +4,8 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** [2026-12-24 phase 8 interim](reports/2026-12-24-phase-8-interim.md)
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** [2026-12-24 phase 9 interim](reports/2026-12-24-phase-9-interim.md)
 **Last board run:** none
 **Finished phases:** none
 
@@ -98,17 +98,23 @@ Rules: CLAUDE.md → "Session routine".
 
 | Step | State |
 | --- | --- |
-| [01-tiles](steps/phase-9/01-tiles.md) | pending |
+| [01-tiles](steps/phase-9/01-tiles.md) | done |
 | [02-tracking](steps/phase-9/02-tracking.md) | done |
 | [03-counting](steps/phase-9/03-counting.md) | done |
 
 ## Handoff notes (last 3)
 
+### phase-9/01 tiles — done (this commit)
+- What exists: gemlift/tiles.py (`cut`, `read_tiles`), manifest `detection.tiles`, `--tiles`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy <gemlift.yaml> artifacts/<name>/<key> --on cpu --tiles 2x1`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-068, D-069.
+
 ### phase-9/03 counting — done (this commit)
 - What exists: gemlift/apps/count.py (`parse_area`, `Counts`); `--only`; lines and sums on the page.
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --count door=0.5,0,0.5,1`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-070.
 
 ### phase-9/02 tracking — done (this commit)
@@ -116,13 +122,6 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --track`
 - Decision: D-068.
-
-### phase-8/04 video and camera — done (this commit)
-- What exists: gemlift/apps/video.py (`frames`, `ahead`, `watch`, `Page`), video.html; `prepare` in preprocess.py.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `sudo gemlift-yolox-nano-lite /dev/video2 --web 8080` (board, never tried)
-- Decision: D-066, D-067.
-- Open/problem: a camera's JPEG is decoded and encoded again; gemscout passes it on as is, take that over if the board is too slow.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

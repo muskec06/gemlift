@@ -33,4 +33,8 @@ The compiled files gemscout ran on the board also run in gemlift's emulation: wh
 gemlift's default resizing, mAP@0.5 0.4434 against 0.4267 on the CPU. gemscout's board value of
 0.5887 cannot be compared with these, there each image was cut into two parts.
 
+With two tiles gemlift's emulation gives 0.5863; the board gave gemscout 0.5897 with the same compiled
+files, images and way of joining. The cause of the 0.003 was not looked for; the two read and shrink
+images with different libraries.
+
 The image was Desktop v2026.3 on an SD card, not the Minimal v2026.1 reference image.

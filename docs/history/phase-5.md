@@ -107,3 +107,10 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift accuracy <gemlift.yaml with test_set: folder> artifacts/<name>/<key> --on cpu`
 - Decision: D-065.
+
+### phase-8/04 video and camera — done (this commit)
+- What exists: gemlift/apps/video.py (`frames`, `ahead`, `watch`, `Page`), video.html; `prepare` in preprocess.py.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `sudo gemlift-yolox-nano-lite /dev/video2 --web 8080` (board, never tried)
+- Decision: D-066, D-067.
+- Open/problem: a camera's JPEG is decoded and encoded again; gemscout passes it on as is, take that over if the board is too slow.
