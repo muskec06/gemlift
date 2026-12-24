@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: Apache-2.0 AND MIT
+     Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+     Stream reader from gemscout, Copyright (c) 2026 gemscout, MIT License, see LICENSE.gemscout. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gemlift</title>
+<link rel="icon" href="data:,">
+<style>
+  html, body { margin: 0; height: 100%; background: #111; color: #eee; font: 16px system-ui, sans-serif; }
+  body { display: flex; flex-direction: column; }
+  #state { padding: 8px 12px; font-variant-numeric: tabular-nums; }
+  canvas { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+</style>
+</head>
+<body>
+<div id="state" role="status">Connecting…</div>
+<canvas id="view" width="1280" height="720" aria-label="Video with the objects found"></canvas>
+<script>
+"use strict";
+const view = document.getElementById("view"), pen = view.getContext("2d");
+const state = document.getElementById("state");
+const COLOR = "#ff4000";
+let latest = null, drawing = false;
+
+function draw(picture, about) {
+  const width = picture.width, height = picture.height, size = Math.max(12, width / 70);
+  if (view.width !== width || view.height !== height) { view.width = width; view.height = height; }
+  pen.drawImage(picture, 0, 0);
+  pen.font = `${size}px system-ui, sans-serif`;
+  pen.lineWidth = size / 6;
+  for (const item of about.objects) {
+    const [x1, y1, x2, y2] = item.box, text = `${item.class} ${item.score.toFixed(2)}`;
+    pen.strokeStyle = pen.fillStyle = COLOR;
+    pen.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    pen.fillRect(x1, y1, pen.measureText(text).width + size / 2, size * 1.4);
+    pen.fillStyle = "#000";
+    pen.fillText(text, x1 + size / 4, y1 + size * 1.05);
+  }
+  state.textContent = `ran on: ${about.ran_on} · ${about.per_second} frames per second · objects: ${about.objects.length}`;
+}
+
+async function show() {  // always the newest frame; a slow device skips the others
+  if (drawing) return;
+  drawing = true;
+  while (latest) {
+    const [about, jpeg] = latest;
+    latest = null;
+    const picture = await createImageBitmap(new Blob([jpeg], { type: "image/jpeg" }));
+    draw(picture, about);
+    picture.close();
+  }
+  drawing = false;
+}
+
+async function listen() {
+  const reader = (await fetch("/frames", { cache: "no-store" })).body.getReader();
+  let buffer = new Uint8Array(1 << 20), filled = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    if (filled + value.length > buffer.length) {
+      const larger = new Uint8Array(Math.max(buffer.length * 2, filled + value.length));
+      larger.set(buffer.subarray(0, filled));
+      buffer = larger;
+    }
+    buffer.set(value, filled);
+    filled += value.length;
+    let at = 0;
+    while (filled - at >= 8) {
+      const head = new DataView(buffer.buffer, at, 8), text = head.getUint32(0), jpeg = head.getUint32(4);
+      const end = at + 8 + text + jpeg;
+      if (filled < end) break;
+      latest = [JSON.parse(new TextDecoder().decode(buffer.subarray(at + 8, at + 8 + text))), buffer.slice(at + 8 + text, end)];
+      at = end;
+    }
+    buffer.copyWithin(0, at, filled);
+    filled -= at;
+    show().catch(() => { drawing = false; });
+  }
+}
+
+(async () => {
+  for (;;) {
+    try { await listen(); } catch { /* the program ended or the network broke */ }
+    state.textContent = "Stopped. Waiting for the program…";
+    await new Promise(next => setTimeout(next, 1000));
+  }
+})();
+</script>
+</body>
+</html>

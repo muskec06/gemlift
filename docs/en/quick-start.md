@@ -97,6 +97,31 @@ sudo gemlift-yolox-nano-lite photos --draw --out result
 with boxes. The package contains the model: check its license before you pass
 the package on.
 
+### Video and camera
+
+The same program takes a video file or a USB camera. Both need OpenCV on the board:
+
+```bash
+sudo apt install python3-opencv
+```
+
+```bash
+sudo gemlift-yolox-nano-lite street.mp4 --out result
+```
+
+```bash
+sudo gemlift-yolox-nano-lite /dev/video2 --web 8080 --out result
+```
+
+`result/detections.jsonl` gets one line per frame. With `--web 8080`, open
+`http://192.168.7.2:8080/` on the PC to watch; everyone who can reach the board on
+the network can watch too. Ctrl+C or `--seconds 60` ends a camera. The program
+skips frames of a camera that it has no time for, never those of a file. On this
+board `/dev/video0` and `/dev/video1` are not cameras; plug yours in and see which
+name `ls /dev/video*` adds.
+
+> Video files were tried in emulation on a PC. No camera has been tried yet.
+
 ## If something fails
 
 | Message | What to do |

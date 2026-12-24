@@ -97,6 +97,31 @@ sudo gemlift-yolox-nano-lite photos --draw --out result
 kutular çizilmiş kopyaları durur. Paket modeli de içerir: başkasına vermeden
 önce modelin lisansına bak.
 
+### Video ve kamera
+
+Aynı program bir video dosyasını ya da USB kamerayı da alır. İkisi için de kartta OpenCV gerekir:
+
+```bash
+sudo apt install python3-opencv
+```
+
+```bash
+sudo gemlift-yolox-nano-lite street.mp4 --out result
+```
+
+```bash
+sudo gemlift-yolox-nano-lite /dev/video2 --web 8080 --out result
+```
+
+`result/detections.jsonl` her kare için bir satır alır. `--web 8080` ile, izlemek için
+PC'de `http://192.168.7.2:8080/` adresini aç; karta ağdan ulaşabilen herkes de
+izleyebilir. Kamerayı Ctrl+C ya da `--seconds 60` bitirir. Program, yetişemediği
+kamera karelerini atlar; dosyanın karelerini asla atlamaz. Bu kartta `/dev/video0`
+ve `/dev/video1` kamera değildir; kameranı tak ve `ls /dev/video*` listesine hangi
+adın eklendiğine bak.
+
+> Video dosyaları PC'de emülasyonla denendi. Kamera henüz hiç denenmedi.
+
 ## Bir şey ters giderse
 
 | Mesaj | Ne yapmalı |

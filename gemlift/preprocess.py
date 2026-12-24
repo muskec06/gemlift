@@ -21,11 +21,16 @@ def open_upright(path: str) -> Any:
 
 def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]") -> Any:
     """`spec`: the manifest's input (shape, dtype); returns an array of that shape and type."""
+    return prepare(open_upright(path), spec, preprocessing)
+
+
+def prepare(image: Any, spec: "dict[str, Any]", preprocessing: "dict[str, Any]") -> Any:
+    """The same for an opened Pillow image."""
     numpy: Any = importlib.import_module("numpy")
     pillow: Any = importlib.import_module("PIL.Image")
     _, channels, height, width = spec["shape"]
     antialias = preprocessing.get("antialias", True)
-    image = open_upright(path).convert("L" if channels == 1 else "RGB")
+    image = image.convert("L" if channels == 1 else "RGB")
     if preprocessing["resize"] == "letterbox":
         # Top-left corner, padding right and below, as YOLOX does.
         ratio = min(width / image.width, height / image.height)

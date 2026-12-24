@@ -11,6 +11,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
 
+from gemlift.apps.video import is_video
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.doctor import detect_board
 from gemlift.onboard.run import load_runtime, placement
@@ -31,6 +32,7 @@ class Answer(NamedTuple):
 
 class App(NamedTuple):
     description: str
+    sources: str
     result: str
     """Name of the JSON file; the default output folder has the same name."""
     add_options: Callable[[argparse.ArgumentParser], Any]
@@ -38,11 +40,13 @@ class App(NamedTuple):
     """(outputs, image size, the artifact's record, settings, options) -> what is on the image."""
     answer: "Callable[[Path, Any, Settings, argparse.Namespace], Answer]"
     """(image, what is on it, settings, options). May write more files into options.out."""
+    watch: "Callable[[dict[str, Any], Settings, argparse.Namespace, Callable[[str], object]], str] | None" = None
+    """For sources that are no images: (record, settings, options, print) -> the summary. None: images only."""
 
 
 def main(app: App, argv: "list[str] | None" = None) -> int:
     parser = argparse.ArgumentParser(description=app.description)
-    parser.add_argument("images", type=Path, help="an image, or a folder of images")
+    parser.add_argument("images", type=Path, help=app.sources)
     folder = Path(app.result).stem
     parser.add_argument(
         "--out", type=Path, default=Path(folder), help=f"folder for {app.result} (default: %(default)s)"
@@ -55,9 +59,13 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
     source: Path = options.images
     images = sorted(p for p in source.iterdir() if p.suffix.lower() in SUFFIXES) if source.is_dir() else [source]
     try:
+        if app.watch is not None and is_video(str(source)):
+            record, settings = read_record(options.package / "model"), _settings(options.package)
+            say.write(app.watch(record, settings, options, say.write))
+            return 0
         if not images:
             raise ValueError(f"{source}: no images ({', '.join(sorted(SUFFIXES))})")
-        settings: Settings = json.loads((options.package / SETTINGS).read_text(encoding="utf-8"))
+        settings = _settings(options.package)
         record = read_record(options.package / "model")
         ran_on, seen = _run(app, record, settings, options, images)
         answers = [app.answer(path, item, settings, options) for path, item in zip(images, seen, strict=True)]
@@ -94,6 +102,11 @@ def _run(
             seen.append(app.read(outputs, open_upright(str(path)).size, record, settings, options))
         nodes = session.close()
     return placement(record["result"]["subgraphs"], parts, nodes, board is not None), seen
+
+
+def _settings(package: Path) -> Settings:
+    settings: Settings = json.loads((package / SETTINGS).read_text(encoding="utf-8"))
+    return settings
 
 
 def _own_output(out: Path) -> Any:

@@ -89,3 +89,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift page artifacts/yolox-nano-lite/<key>`
 - Decision: none.
+
+### phase-8/01 equal thresholds — done (this commit)
+- What exists: manifest `detection.accelerator` (`BoxLimits`), `with_limits` in backends/tidl/compiler.py.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml`
+- Decision: D-064.

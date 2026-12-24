@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Find objects in a folder of images, on the board. Installed by `gemlift package`."""
+"""Find objects in images, a video or what a camera sees, on the board. Installed by `gemlift package`."""
 
 import argparse
 import importlib
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from gemlift.apps import shell
+from gemlift.apps import shell, video
 from gemlift.boxes import Found, read_boxes
 from gemlift.preprocess import open_upright
 
@@ -16,6 +17,21 @@ from gemlift.preprocess import open_upright
 def _add_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--draw", action="store_true", help="also save copies of the images with the boxes")
     parser.add_argument("--min-score", type=float, default=0.3, help="leave out boxes below this, default: 0.3")
+
+    parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
+    parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
+
+
+def _watch(
+    record: "dict[str, Any]", settings: shell.Settings, options: argparse.Namespace, say: "Callable[[str], object]"
+) -> str:
+    def objects(outputs: Any, size: "tuple[int, int]") -> "list[dict[str, Any]]":
+        return [_as_json(item, settings["classes"]) for item in _read(outputs, size, record, settings, options)]
+
+    if options.draw:
+        raise ValueError("--draw is for images; watch a video with --web 8080")
+    done = video.watch(str(options.images), record, options, objects, say)
+    return f"{done.frames} frames, {done.per_second:.1f} per second\nwritten: {options.out / video.RESULT}\n"
 
 
 def _read(
@@ -64,7 +80,9 @@ def draw(path: Path, found: "list[Found]", names: "list[str]", target: Path) -> 
 
 
 def main(argv: "list[str] | None" = None) -> int:
-    return shell.main(shell.App("Find objects in images.", "detections.json", _add_options, _read, _answer), argv)
+    sources = "an image, a folder of images, a video file or a camera such as /dev/video2"
+    app = shell.App("Find objects.", sources, "detections.json", _add_options, _read, _answer, _watch)
+    return shell.main(app, argv)
 
 
 if __name__ == "__main__":

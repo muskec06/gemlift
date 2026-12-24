@@ -228,6 +228,7 @@ detection:
 | Emülasyon, TI dosyasının sınırlarıyla | 0,369 | 0,224 |
 | Emülasyon, yukarıdaki sınırlarla | 0,493 | 0,283 |
 
+`antialias: false` da eklenince (1. bölüm) CPU 0,485, emülasyon 0,491 verir.
 Daha çok kutuyu sıralamak kartta zaman alabilir; bu ölçülmedi.
 
 Emülasyon kart hakkında doğruyu söyler mi? Aynı kartı kullanan

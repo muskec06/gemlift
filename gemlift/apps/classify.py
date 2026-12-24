@@ -32,7 +32,9 @@ def answer_text(guesses: "list[Guess]") -> str:
 
 
 def main(argv: "list[str] | None" = None) -> int:
-    return shell.main(shell.App("Say what is on images.", "classes.json", _add_options, _read, _answer), argv)
+    sources = "an image, or a folder of images"
+    app = shell.App("Say what is on images.", sources, "classes.json", _add_options, _read, _answer)
+    return shell.main(app, argv)
 
 
 if __name__ == "__main__":

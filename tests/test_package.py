@@ -1,12 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+import io
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 from pathlib import Path
 from typing import Any
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 import pytest
 from PIL import Image
@@ -31,7 +35,7 @@ class SessionOptions: pass
 def get_available_providers(): return ["TIDLExecutionProvider", "CPUExecutionProvider"]
 class InferenceSession:
     def __init__(self, model, settings, providers, provider_options):
-        self.prefix, self.runs = settings.profile_file_prefix, 0
+        self.prefix, self.runs = getattr(settings, "profile_file_prefix", None), 0
     def get_outputs(self): return []
     def run(self, _, inputs):
         self.runs += 1
@@ -118,6 +122,81 @@ def test_the_application(tmp_path: Path, installed: Path) -> None:
     assert "model.onnx changed" in done.stderr
 
 
+# Six frames at two per second; a camera gives them until the program stops.
+CV2 = """
+import io, itertools
+import numpy
+from PIL import Image
+CAP_V4L2 = CAP_PROP_FOURCC = CAP_PROP_FRAME_WIDTH = CAP_PROP_FRAME_HEIGHT = CAP_PROP_BUFFERSIZE = 0
+CAP_PROP_FPS = IMWRITE_JPEG_QUALITY = 1
+def VideoWriter_fourcc(*_): return 0
+class VideoCapture:
+    def __init__(self, source, *_):
+        self.known, self.left = "missing" not in source, itertools.count() if "/dev/" in source else iter(range(6))
+    def isOpened(self): return self.known
+    def set(self, *_): pass
+    def get(self, _): return 2.0
+    def read(self):
+        number = next(self.left, None)
+        return number is not None, numpy.full((416, 832, 3), (number or 0) % 200, numpy.uint8)
+    def release(self): pass
+def imencode(_, pixels, __):
+    file = io.BytesIO(); Image.fromarray(pixels).save(file, "JPEG")
+    return True, numpy.frombuffer(file.getvalue(), numpy.uint8)
+"""
+
+
+def test_the_application_for_videos(tmp_path: Path, installed: Path) -> None:
+    modules = tmp_path / "runtime"
+    modules.mkdir()
+    (modules / "onnxruntime.py").write_text(RUNTIME)
+    base = installed / "usr/lib/gemlift-yolox-nano-lite"
+    command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base), "--out", "result"]
+    environment = {**os.environ, "PYTHONPATH": str(modules)}
+
+    def start(*arguments: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([*command, *arguments], cwd=tmp_path, env=environment, capture_output=True, text=True)
+
+    def lines() -> list[dict[str, Any]]:
+        return [json.loads(line) for line in (tmp_path / "result" / "detections.jsonl").read_text().splitlines()]
+
+    (modules / "cv2.py").write_text("raise ImportError")
+    assert "need OpenCV: sudo apt install python3-opencv" in start("street.mp4").stderr
+    (modules / "cv2.py").write_text(CV2)
+    done = start("street.mp4")
+    assert done.stdout.startswith("ran on: emulation\n6 frames, "), done.stderr
+    head, *entries = lines()
+    assert head == {"model": "yolox-nano-lite", "ran_on": "emulation"}
+    assert [entry["seconds"] for entry in entries] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
+    assert entries[5]["objects"] == [{"class": "person", "score": 0.9, "box": [0.0, 0.0, 208.0, 208.0]}]
+    assert "missing.mp4: cannot be opened as a video" in start("missing.mp4").stderr
+    assert "--draw is for images" in start("street.mp4", "--draw").stderr
+
+    done = start("/dev/video2", "--seconds", "0.3")
+    assert done.returncode == 0, done.stderr
+    numbers = [entry["frame"] for entry in lines()[1:]]
+    assert numbers == sorted(set(numbers))
+    assert numbers[-1] > len(numbers)  # old frames were left out
+
+    camera = subprocess.Popen([*command, "/dev/video2", "--web", "0"], cwd=tmp_path, env=environment, stdout=-1)
+    assert camera.stdout is not None
+    try:
+        assert camera.stdout.readline() == b"ran on: emulation\n"
+        address = "http://127.0.0.1:" + camera.stdout.readline().split(b":")[-1].split(b"/")[0].decode()
+        assert b"<canvas" in urlopen(f"{address}/", timeout=10).read()
+        with urlopen(f"{address}/frames", timeout=10) as stream:
+            about, jpeg = (int.from_bytes(stream.read(4), "big") for _ in range(2))
+            assert json.loads(stream.read(about))["objects"][0]["class"] == "person"
+            assert Image.open(io.BytesIO(stream.read(jpeg))).size == (832, 416)
+        with pytest.raises(HTTPError):
+            urlopen(f"{address}/start.py", timeout=10)
+        camera.send_signal(signal.SIGINT)
+        assert b"per second\nwritten: result/detections.jsonl" in camera.communicate(timeout=30)[0]
+        assert camera.returncode == 0
+    finally:
+        camera.kill()
+
+
 def test_the_application_for_classes(tmp_path: Path, artifact: Path) -> None:
     manifest = load_manifest(ROOT / "examples" / "mobilenet-v2" / "gemlift.yaml")
     labels = tmp_path / "models" / manifest.name / "names.txt"
@@ -165,12 +244,24 @@ def test_refusals(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> No
     assert next_minor("11.0") == "11.1~"
 
 
+VIDEO = """
+export DEBIAN_FRONTEND=noninteractive  # its tzdata asks questions
+apt-get install -y -qq --no-install-recommends python3-opencv > /tmp/apt.log 2>&1 || { cat /tmp/apt.log; exit 1; }
+python3 -c '
+import cv2, glob
+picture = cv2.imread(glob.glob("images/*")[0])
+video = cv2.VideoWriter("street.avi", cv2.VideoWriter_fourcc(*"MJPG"), 5, picture.shape[1::-1])
+for _ in range(3): video.write(picture)
+video.release()'
+PACKAGE street.avi --out result
+"""
 CLEAN = """
 set -e
 apt-get update -qq > /dev/null
 apt-get install -y -qq --no-install-recommends /work/edgeai.deb /work/gemlift-*.deb > /tmp/apt.log 2>&1 ||
   { cat /tmp/apt.log; exit 1; }
 cd /work && PACKAGE images --out result
+VIDEO
 chmod -R a+rwX /work/result
 apt-get purge -y -qq PACKAGE > /dev/null 2>&1
 find / -xdev \\( -path /proc -o -path /work -o -path /sys \\) -prune -o -name '*gemlift*' -print > /tmp/left
@@ -203,15 +294,19 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     (tmp_path / "images").mkdir()
     shutil.copy(images[0], tmp_path / "images")
     unpacked = toolchain.unpack(toolchain.vendor_set(), vendor)
+    clean = CLEAN.replace("VIDEO", VIDEO if manifest.detection else "").replace("PACKAGE", f"gemlift-{name}")
     command = ["docker", "run", "--rm", "--network", "host", "--shm-size", "2g", "-v", f"{tmp_path}:/work"]
     command += ["-v", f"{unpacked}:/vendor:ro", "-e", "http_proxy", "-e", "https_proxy"]
     done = subprocess.run(
-        [*command, "ubuntu:22.04", "bash", "-c", CLEAN.replace("PACKAGE", f"gemlift-{name}")],
+        [*command, "ubuntu:22.04", "bash", "-c", clean],
         capture_output=True,
         text=True,
     )
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
     assert done.stdout.startswith("ran on: emulation\n")
     assert done.stdout.endswith("REMOVED\n")
+    if manifest.detection:
+        assert "\n3 frames, " in done.stdout
+        assert len((tmp_path / "result" / "detections.jsonl").read_text().splitlines()) == 4
     file, field = ("detections.json", "objects") if manifest.detection else ("classes.json", "classes")
     assert json.loads((tmp_path / "result" / file).read_text())["images"][0][field]

@@ -228,6 +228,7 @@ detection:
 | Emulation, limits of TI's file | 0.369 | 0.224 |
 | Emulation, limits as above | 0.493 | 0.283 |
 
+With `antialias: false` as well (section 1), the CPU gives 0.485 and emulation 0.491.
 More boxes to sort may cost time on the board; that has not been measured.
 
 Does emulation tell the truth about the board? In [gemscout](../field-notes.md), a

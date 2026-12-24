@@ -52,6 +52,15 @@ Comment: Compiled from {url}
 """
 
 
+VIDEO = ("apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
+MIT = """\
+
+Files: {base}/gemlift/apps/video.*
+Copyright: 2026 gemscout, 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
+License: Apache-2.0 and Expat
+"""
+
+
 class PackageError(Exception):
     """The model cannot be packaged as asked."""
 
@@ -80,7 +89,15 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     profile = load_profile(record["board"])
     base = f"usr/lib/{name}"
     files = {f"{base}/{path}": source.read_bytes() for path, source in onboard_files(record["board"]).items()}
-    for path in ("boxes.py", "classes.py", "preprocess.py", "apps/__init__.py", "apps/shell.py", f"apps/{app}.py"):
+    for path in (
+        "boxes.py",
+        "classes.py",
+        "preprocess.py",
+        "apps/__init__.py",
+        "apps/shell.py",
+        f"apps/{app}.py",
+        *VIDEO,
+    ):
         files[f"{base}/gemlift/{path}"] = (PACKAGE / path).read_bytes()
     for path in (RECORD, *record["files"]):
         files[f"{base}/model/{path}"] = (folder / path).read_bytes()
@@ -91,6 +108,9 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     notice = COPYRIGHT.format(base=base, license=source.license, url=source.url, sha256=source.sha256)
     if manifest.classification and (labels := manifest.classification.labels):
         notice += LABELS.format(base=base, license=labels.license, url=labels.url, sha256=labels.sha256)
+    notice += MIT.format(base=base) + "".join(
+        f" {line or '.'}\n" for line in (PACKAGE / VIDEO[-1]).read_text(encoding="utf-8").splitlines()
+    )
     files[f"usr/share/doc/{name}/copyright"] = notice.encode()
 
     edge_ai = profile.checks.sdk_package
@@ -103,6 +123,7 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         "Maintainer": maintainer,
         "Installed-Size": str(sum(-(-len(content) // 1024) for content in files.values())),
         "Depends": ", ".join(needs),
+        **({"Suggests": "python3-opencv"} if app == "detect" else {}),
         "Section": "science",
         "Priority": "optional",
         "Description": f"{manifest.name} {manifest.task} for {profile.name}\n"
