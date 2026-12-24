@@ -2,6 +2,7 @@
 
 Every session reads this. One line: `D-NNN | date | step | decision | reason`.
 A changed decision is not deleted; append "→ replaced by D-MMM".
+Replaced ones move to docs/history/decisions-archive.md.
 
 | No | Date | Step | Decision | Reason |
 | --- | --- | --- | --- | --- |
@@ -17,8 +18,6 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-010 | 2026-12-23 | planning | Independent project: no "official" wording; publishing outside the repo needs the owner's approval | Avoids confusion with T3 Foundation and TI |
 | D-011 | 2026-12-23 | planning | Repo in English; user guides also in Turkish under docs/tr/ | Main audience is the Turkish Gemstone community |
 | D-012 | 2026-12-23 | 0/01 | TIDL backend targets edgeai-tidl-tools 11_00_06_00 directly; TIDLRunner only if the board image moves to 11.1+ | Board runs SDK 11.0; TIDLRunner branches start at 11.1 and versions must match |
-| D-013 | 2026-12-23 | 0/01 | Vendor downloads and `slow` tests run on the owner's PC, not in cloud sessions | software-dl.ti.com answers 403 to cloud sessions → replaced by D-020 |
-| D-014 | 2026-12-23 | 0/03 | Example model is the YOLOX authors' yolox_nano.onnx (Apache-2.0), not TI's YOLOX-nano-lite | TI file could not be downloaded here to record its hash; the lite manifest is added from the owner's PC before phase 3 → replaced by D-021 |
 | D-015 | 2026-12-23 | 0/04 | Board side reads profile.yaml with a small strict reader (gemlift/onboard/profile.py), tested against PyYAML | No PyYAML on the board (D-006); one profile file, not two |
 | D-016 | 2026-12-23 | 0/04 | board-test verdict is FAIL only on a failed item; version mismatch, no root access and unknown values are warnings; nothing is recorded without a device tree | A PC run can never become a board result |
 | D-017 | 2026-12-23 | 0/05a | Phase 1 steps that need no board start before the phase 0 gate; the gate still closes phase 0 | Work does not stall on the board; D-005 unchanged |
@@ -49,7 +48,6 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-042 | 2026-12-23 | 4/01 | Packaged applications may use Ubuntu 22.04's python3-numpy and python3-pil through Depends; everything else is private under /usr/lib/gemlift-<name>, no venv and no pip | A venv would need downloads on the board; private code cannot clash with system packages |
 | D-043 | 2026-12-23 | 4/02 | gemlift writes the .deb itself; it depends on the board's Edge AI package within the compiled minor version (>= 11.0, << 11.1~) | Works on PCs without dpkg; apt refuses a model compiled for another SDK |
 | D-044 | 2026-12-23 | 5/01 | Guides live in docs/en and docs/tr with identical command blocks; a test compares them and checks every command and option against the CLI | Translations and guides go stale silently otherwise |
-| D-045 | 2026-12-23 | 6/01 | No BeagleY-AI profile for now; interface review and backend note only | Public sources say its images do not use the accelerator; a profile would promise what cannot run → replaced by D-048 |
 | D-046 | 2026-12-23 | 5/01 | `compile` warns when an output correlates under 0.95 with the CPU; it still succeeds | YOLOX-nano has 0.80 and finds nothing; the number alone did not show that |
 | D-047 | 2026-12-23 | 0/04 | The board test also runs the compiled YOLOX-nano-lite that comes with the board's package, named in the profile | First run needs no PC step; separates a fault in the setup from one in our compile |
 | D-048 | 2026-12-23 | 6/02 | BeagleY-AI profile for T3's image of that board, unmeasured fields under `confirm`; `default: true` marks the board assumed when none is recognised | T3's repository has a kernel with the Edge AI overlay for it, so D-045's reason was wrong |
