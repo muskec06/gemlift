@@ -24,7 +24,7 @@ def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]
     numpy: Any = importlib.import_module("numpy")
     pillow: Any = importlib.import_module("PIL.Image")
     _, channels, height, width = spec["shape"]
-    bilinear = pillow.BILINEAR  # not Resampling.BILINEAR: Ubuntu 22.04 has Pillow 9.0
+    antialias = preprocessing.get("antialias", True)
     image = open_upright(path).convert("L" if channels == 1 else "RGB")
     if preprocessing["resize"] == "letterbox":
         # Top-left corner, padding right and below, as YOLOX does.
@@ -32,14 +32,24 @@ def load_image(path: str, spec: "dict[str, Any]", preprocessing: "dict[str, Any]
         size = max(1, int(image.width * ratio)), max(1, int(image.height * ratio))
         color = preprocessing["pad_value"]
         canvas = pillow.new(image.mode, (width, height), color if channels == 1 else (color,) * 3)
-        canvas.paste(image.resize(size, bilinear), (0, 0))
+        canvas.paste(_resize(image, size, antialias), (0, 0))
         image = canvas
     else:
-        image = image.resize((width, height), bilinear)
+        image = _resize(image, (width, height), antialias)
     pixels = numpy.asarray(image, dtype="uint8").reshape(height, width, channels)
     if preprocessing["color_order"] == "BGR":
         pixels = pixels[:, :, ::-1]
     return normalize(pixels.transpose(2, 0, 1)[None], spec["dtype"], preprocessing["mean"], preprocessing["scale"])
+
+
+def _resize(image: Any, size: "tuple[int, int]", antialias: bool) -> Any:
+    """Bilinear. With antialias as Pillow and torchvision do it, without as OpenCV does."""
+    pillow: Any = importlib.import_module("PIL.Image")
+    bilinear = pillow.BILINEAR  # not Resampling.BILINEAR: Ubuntu 22.04 has Pillow 9.0
+    if antialias:
+        return image.resize(size, bilinear)
+    steps = (image.width / size[0], 0, 0, 0, image.height / size[1], 0)
+    return image.transform(size, pillow.AFFINE, steps, bilinear)
 
 
 def normalize(pixels: Any, dtype: str, mean: "Sequence[float]", scale: "Sequence[float]") -> Any:

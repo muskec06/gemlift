@@ -16,6 +16,7 @@ from typing import Any, NamedTuple
 import numpy as np
 
 from gemlift.boxes import Box, Found, overlaps
+from gemlift.preprocess import open_upright
 from gemlift.report import Measurement
 
 IOU_LEVELS = tuple(round(0.5 + 0.05 * step, 2) for step in range(10))
@@ -59,6 +60,56 @@ def read_coco(path: Path, member: str | None, images: Sequence[str]) -> Labels:
             box = Box(x, y, x + width, y + height, label[note["category_id"]])
             truths[entries[note["image_id"]]["file_name"]].append(Truth(box, bool(note.get("iscrowd", 0))))
     return Labels(truths, {e["file_name"]: (e["width"], e["height"]) for e in entries.values()})
+
+
+def read_yolo(source: Path, images: Sequence[Path], classes: int) -> Labels:
+    """One text file per image, `class x y width height` per line: center and size as shares of the image.
+
+    Looked for next to the image, in the folders of `source`, and under
+    `labels/` where the image is under `images/`. An image without a file has no
+    objects, as usual for this format. `classes`: how many there are, 0 if unknown.
+    """
+    folders = [source, *sorted(path for path in source.iterdir() if path.is_dir())]
+    truths: dict[str, list[Truth]] = {}
+    sizes: dict[str, tuple[int, int]] = {}
+    found = 0
+    for image in images:
+        if image.name in truths:
+            raise LabelError(f"{source}: two images are called {image.name}")
+        places = [image.parent, _labels_twin(image.parent), *folders]
+        files = [file for place in places if (file := place / f"{image.stem}.txt").is_file()]
+        width, height = sizes[image.name] = open_upright(str(image)).size
+        lines = files[0].read_text(encoding="utf-8").splitlines() if files else []
+        truths[image.name] = [_yolo_box(files[0], line, width, height, classes) for line in lines if line.strip()]
+        found += bool(files)
+    if not found:
+        raise LabelError(f"{source}: no labels; needs a text file with the same name for each image")
+    return Labels(truths, sizes)
+
+
+def _labels_twin(folder: Path) -> Path:
+    """a/images/val -> a/labels/val; the same folder if no part is called images."""
+    parts = list(folder.parts)
+    if "images" in parts:
+        parts[len(parts) - 1 - parts[::-1].index("images")] = "labels"
+    return Path(*parts)
+
+
+def _yolo_box(file: Path, line: str, width: int, height: int, classes: int) -> Truth:
+    try:
+        label, x, y, w, h = (float(value) for value in line.split())
+    except ValueError as exc:
+        raise LabelError(f"{file}: '{line[:60]}' is not 'class x y width height'") from exc
+    if not all(0 <= value <= 1 for value in (x, y, w, h)):
+        raise LabelError(f"{file}: '{line[:60]}': values must be shares of the image, 0 to 1")
+    if label < 0 or label != int(label) or (classes and label >= classes):
+        raise LabelError(
+            f"{file}: class {line.split()[0]}, the model has 0 to {classes - 1}"
+            if classes
+            else f"{file}: class {line.split()[0]}"
+        )
+    box = Box((x - w / 2) * width, (y - h / 2) * height, (x + w / 2) * width, (y + h / 2) * height, int(label))
+    return Truth(box, crowd=False)
 
 
 def evaluate(found: Mapping[str, Sequence[Found]], truths: Mapping[str, Sequence[Truth]]) -> dict[str, float]:

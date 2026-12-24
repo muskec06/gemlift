@@ -219,6 +219,8 @@ def test_detections_are_matched_by_object() -> None:
     emulated = side([0, 0, 10, 10, 0.9, 1], [50, 50, 60, 60, 0.7, 4], [-1, -1, -1, -1, 0, -1])
     counts = {"cpu": 3, "cpu_found": 2, "emulated": 2, "emulated_found": 1}
     assert worker.compare_detections([(cpu, emulated)]) == counts
+    with_batch = [output[None] for output in cpu]
+    assert worker.compare_detections([(with_batch, emulated)]) == counts
     assert worker.compare_detections([([cpu[0]], [cpu[0]])]) is None
 
 

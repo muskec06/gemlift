@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** the first pending step of phase 8. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 3/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-24 phase 7 interim](reports/2026-12-24-phase-7-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -91,16 +91,22 @@ Rules: CLAUDE.md → "Session routine".
 | --- | --- |
 | [01-equal-thresholds](steps/phase-8/01-equal-thresholds.md) | done |
 | [02-board-facts](steps/phase-8/02-board-facts.md) | done |
-| [03-yolo-labels](steps/phase-8/03-yolo-labels.md) | pending |
+| [03-yolo-labels](steps/phase-8/03-yolo-labels.md) | done |
 | [04-video-source](steps/phase-8/04-video-source.md) | pending |
 
 ## Handoff notes (last 3)
+
+### phase-8/03 YOLO labels — done (this commit)
+- What exists: `read_yolo` in gemlift/accuracy.py; `preprocessing.antialias`; boxes with a leading batch dimension are read.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy <gemlift.yaml with test_set: folder> artifacts/<name>/<key> --on cpu`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-065.
 
 ### phase-8/02 what gemscout saw on the board — done (this commit)
 - What exists: docs/field-notes.md; the error of a failed run now also shows vendor lines with "failed".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: nothing to run
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-063.
 
 ### phase-8/01 equal thresholds — done (this commit)
@@ -108,12 +114,6 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml`
 - Decision: D-064.
-
-### phase-7/05 `page` — done (this commit)
-- What exists: gemlift/page.py (`model_page`); `try` also writes answers.json.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run gemlift page artifacts/yolox-nano-lite/<key>`
-- Decision: none.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

@@ -160,6 +160,8 @@ def compare_detections(runs: "list[tuple[list[Any], list[Any]]]") -> "dict[str, 
     for expected, actual in runs:
         sides: list[list[list[float]]] = []
         for output in (expected, actual):
+            if len(output) == 2 and output[0].ndim == 3 and len(output[0]) == 1:
+                output = [output[0][0], output[1]]  # some exporters keep the batch
             if len(output) != 2 or output[0].ndim != 2 or output[0].shape[1] != 5 or output[1].size != len(output[0]):
                 return None
             labels = output[1].ravel().tolist()

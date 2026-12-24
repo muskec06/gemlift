@@ -12,7 +12,7 @@ docs/STATUS.md stay open until results/ holds a run (D-005, D-063).
 | Seen on the board | What it means for gemlift |
 | --- | --- |
 | Artifacts compiled on a PC with 11_00_06_00 run on the accelerator; whole model in one part | The chosen release and flow are right |
-| mAP@0.5 on 193 images: board 0.5887, emulation on the PC 0.5887; so do AP per class, precision and recall | `accuracy --on emulation` predicts the board's accuracy, for this model at least |
+| mAP@0.5 on 193 images: board 0.5887, emulation on the PC 0.5887; AP per class, precision and recall agree too | `accuracy --on emulation` predicts the board's accuracy, for this model at least |
 | One call of YOLOX-tiny-lite: 640 input about 30 ms, 416 input about 18 ms; 53 times and 39 times faster than the board's CPU (two calls per image: 59.4 and 35.2 ms, 3143 and 1362 ms) | Order of size to expect; not a promise for other models |
 | Pre- and postprocessing in Python on the A53 cores took more time than the model: 5.4 images per second end to end, 14.8 after moving the stages to threads | An application needs threads, `measure` shows the model only |
 | "IPC init failed" after the first installation of the Edge AI package; a reboot did not help, taking the power off did | Say so in the guides and in the error |
@@ -20,5 +20,9 @@ docs/STATUS.md stay open until results/ holds a run (D-005, D-063).
 | `pip install onnxruntime` hides the board's own ONNX Runtime with TIDL | Say so in the guides |
 | USB camera: needs `kernel-module-uvcvideo-<kernel>`; `/dev/video0` and `1` are the video codec; one driver buffer halves the rate of a Logitech C270, two do not | For the camera application |
 | 10 minutes without a break: speed stays, 80 to 85 °C | – |
+
+gemlift's `accuracy` was checked against these records: gemscout's 640 model on whole
+images, on the PC's CPU, gives mAP@0.5 0.4362; gemscout wrote down 0.4367, and with
+its own resizing gemlift gives 0.4366.
 
 The image was Desktop v2026.3 on an SD card, not the Minimal v2026.1 reference image.

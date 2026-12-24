@@ -48,6 +48,8 @@ def read_boxes(
 
 def _boxes_labels(outputs: Sequence[Any]) -> list[list[float]]:
     """From "boxes [n, x1 y1 x2 y2 score], labels [n]" in input pixels."""
+    if len(outputs) == 2 and outputs[0].ndim == 3 and len(outputs[0]) == 1:
+        outputs = [outputs[0][0], outputs[1]]  # some exporters keep the batch
     if len(outputs) != 2 or outputs[0].ndim != 2 or outputs[0].shape[1] != 5 or outputs[1].size != len(outputs[0]):
         raise ValueError(f"outputs are not boxes [n, 5] and labels [n]: {[list(o.shape) for o in outputs]}")
     rows = zip(outputs[0].tolist(), outputs[1].ravel().tolist(), strict=True)

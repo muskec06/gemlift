@@ -11,7 +11,7 @@ from typing import Any, Literal
 
 import numpy as np
 
-from gemlift.accuracy import LabelError, Labels, accuracy_measurements, evaluate, read_coco
+from gemlift.accuracy import LabelError, Labels, accuracy_measurements, evaluate, read_coco, read_yolo
 from gemlift.backends import get_backend
 from gemlift.board import load_profile
 from gemlift.boxes import read_boxes
@@ -54,6 +54,9 @@ def load_test(manifest_path: Path, folder: Path, models_dir: Path) -> Test:
     if manifest.classification:
         text = label_text(manifest, models_dir)
         return Test(record, manifest, images, true_classes(images, source, text), read_labels(text))
+    if source.is_dir():
+        classes = len(manifest.detection.classes) if manifest.detection else 0
+        return Test(record, manifest, images, read_yolo(source, images, classes), [])
     path, member = label_file(source, models_dir)
     return Test(record, manifest, images, read_coco(path, member, [image.name for image in images]), [])
 

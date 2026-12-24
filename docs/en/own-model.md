@@ -55,6 +55,7 @@ images. The fields, to check or change:
 | `source.url`, `sha256`, `license` | Where the model comes from. A local file works too: `file:///home/me/model.onnx`. `sha256sum model.onnx` prints the hash |
 | `input` | Name, shape and type of the model's input, with batch size 1 |
 | `preprocessing` | What the model was trained with: value = (pixel - mean) * scale. A wrong value costs accuracy without any error message |
+| `preprocessing.antialias` | How images are made smaller. `false` for models trained with OpenCV (YOLOX, most of MMDetection), `true` (default) for torchvision and Pillow. The right one gave our three YOLOX models 0.005 to 0.012 more mAP@0.5 |
 | `target.sdk` | The Edge AI version on the board, `11.0` for the current image |
 | `calibration_set` | A folder with at least 10, better 20 typical images; the compiler uses them to choose its 8-bit ranges |
 
@@ -185,6 +186,11 @@ photos/207/dog.jpg
 ```
 
 gemlift ships no such set: the usual one, ImageNet, may not be passed on.
+
+For your own detection model, `test_set` can be a folder with images and labels in
+YOLO format: `photo.txt` for `photo.jpg`, one line `class x y width height` per
+object, as shares of the image. The two may lie side by side, in two folders, or
+under `images/` and `labels/`. An image without a text file counts as empty.
 
 ### Keep it on one page
 

@@ -127,3 +127,15 @@ def test_photo_stored_sideways(tmp_path: Path) -> None:
     upright.transpose(Image.Transpose.ROTATE_90).save(tmp_path / "sideways.png", exif=note)
     one, two = (load_image(str(tmp_path / f"{name}.png"), spec(), PLAIN) for name in ("upright", "sideways"))
     assert (one == two).all()
+
+
+def test_two_ways_of_making_an_image_smaller(tmp_path: Path) -> None:
+    row = Image.new("L", (4, 1))
+    row.putdata([0, 100, 200, 40])
+    row.save(tmp_path / "row.png")
+    spec: dict[str, Any] = {"shape": [1, 1, 1, 2], "dtype": "uint8"}
+    how: dict[str, Any] = {"mean": [0], "scale": [1], "color_order": "RGB", "resize": "stretch"}
+    # OpenCV's cv2.resize with INTER_LINEAR gives 50, 120: the middle between two neighbours.
+    plain = load_image(str(tmp_path / "row.png"), spec, {**how, "antialias": False})
+    assert plain.ravel().tolist() == [50, 120]
+    assert load_image(str(tmp_path / "row.png"), spec, how).ravel().tolist() != [50, 120]

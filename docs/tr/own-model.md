@@ -55,6 +55,7 @@ olduğu klasördür. Kontrol edip değiştirebileceğin alanlar:
 | `source.url`, `sha256`, `license` | Modelin kaynağı. Yerel dosya da olur: `file:///home/me/model.onnx`. Özeti `sha256sum model.onnx` yazar |
 | `input` | Model girişinin adı, boyutu ve türü; yığın (batch) boyutu 1 |
 | `preprocessing` | Modelin eğitildiği ön işleme: değer = (piksel - mean) * scale. Yanlış değer hiçbir hata vermeden doğruluğu düşürür |
+| `preprocessing.antialias` | Görüntülerin nasıl küçültüldüğü. OpenCV ile eğitilmiş modellerde (YOLOX, MMDetection'ın çoğu) `false`, torchvision ve Pillow ile `true` (varsayılan). Doğrusu, üç YOLOX modelimize 0,005 ile 0,012 arası mAP@0.5 kazandırdı |
 | `target.sdk` | Karttaki Edge AI sürümü, güncel imaj için `11.0` |
 | `calibration_set` | En az 10, tercihen 20 tipik görüntü içeren klasör; derleyici 8 bit aralıklarını bunlarla seçer |
 
@@ -184,6 +185,12 @@ photos/207/dog.jpg
 ```
 
 gemlift böyle bir küme vermez: yaygın olanı, ImageNet, başkasına aktarılamaz.
+
+Kendi tespit modelin için `test_set`, görüntüler ve YOLO biçiminde etiketler içeren
+bir klasör olabilir: `photo.jpg` için `photo.txt`, her nesneye bir satır
+`class x y width height`, görüntünün oranı olarak. İkisi yan yana, iki ayrı
+klasörde ya da `images/` ve `labels/` altında durabilir. Metin dosyası olmayan
+görüntü boş sayılır.
 
 ### Hepsi tek sayfada
 

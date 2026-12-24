@@ -21,6 +21,7 @@ preprocessing:
   scale: [1, 1, 1]
   color_order: BGR
   resize: letterbox
+  antialias: false  # trained with OpenCV
   pad_value: 114
 target:
   board: t3-gem-o1

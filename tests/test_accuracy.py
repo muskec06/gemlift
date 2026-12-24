@@ -7,8 +7,9 @@ from pathlib import Path
 
 import numpy
 import pytest
+from PIL import Image
 
-from gemlift.accuracy import LabelError, Truth, evaluate, read_coco
+from gemlift.accuracy import LabelError, Truth, evaluate, read_coco, read_yolo
 from gemlift.boxes import Box, Found, read_boxes
 
 # pycocotools 2.x (COCOeval, bbox) on the data of made_up().
@@ -57,6 +58,8 @@ def test_outputs_back_in_image_pixels() -> None:
     found = read_boxes("boxes_labels", [boxes, labels], (200, 100), [1, 3, 80, 80], True, 0.45)
     assert [(item.box.label, item.score) for item in found] == [(2, 0.9), (3, 0.7)]
     assert found[0].box[:4] == pytest.approx((0, 0, 100, 50))
+    with_batch = read_boxes("boxes_labels", [boxes[None], labels[None]], (200, 100), [1, 3, 80, 80], True, 0.45)
+    assert with_batch == found
     stretched = read_boxes("boxes_labels", [boxes, labels], (200, 100), [1, 3, 80, 80], False, 0.45)
     assert stretched[0].box[:4] == pytest.approx((0, 0, 100, 25))
     with pytest.raises(ValueError, match="not boxes"):
@@ -87,3 +90,35 @@ def test_coco_labels(tmp_path: Path) -> None:
     assert labels.sizes == {"a.jpg": (20, 10)}
     with pytest.raises(LabelError, match=r"no entry for 1 images, first: c\.jpg"):
         read_coco(path, "x/labels.json", ["a.jpg", "c.jpg"])
+
+
+def test_yolo_labels(tmp_path: Path) -> None:
+    def put(place: str) -> Path:
+        (path := tmp_path / place).parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (200, 100)).save(path)
+        return path
+
+    def label(place: str, text: str) -> None:
+        (tmp_path / place).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / place).write_text(text)
+
+    beside, folders, twin = put("a/one.png"), put("b/photos/two.png"), put("c/images/val/three.png")
+    label("a/one.txt", "1 0.5 0.5 0.5 0.2\n\n")
+    label("b/marks/two.txt", "0 0.1 0.1 0.2 0.2\n")
+    label("c/labels/val/three.txt", "0 0.1 0.1 0.2 0.2\n")
+    labels = read_yolo(tmp_path / "a", [beside, put("a/empty.png")], 2)
+    assert labels.sizes["one.png"] == (200, 100)
+    assert labels.truths["one.png"][0].box == pytest.approx((50, 40, 150, 60, 1))
+    assert labels.truths["empty.png"] == []
+    assert len(read_yolo(tmp_path / "b", [folders], 0).truths["two.png"]) == 1
+    assert len(read_yolo(tmp_path / "c" / "images" / "val", [twin], 0).truths["three.png"]) == 1
+    for text, message in (
+        ("2 0.5 0.5 0.5 0.5", "class 2, the model has 0 to 1"),
+        ("0 50 50 10 10", "shares of the image"),
+        ("0 0.1 0.1 0.2 0.2 0.3 0.3", "is not 'class x y width height'"),
+    ):
+        label("a/one.txt", text)
+        with pytest.raises(LabelError, match=message):
+            read_yolo(tmp_path / "a", [beside], 2)
+    with pytest.raises(LabelError, match="no labels"):
+        read_yolo(tmp_path / "b" / "photos", [folders], 2)

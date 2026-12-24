@@ -16,7 +16,7 @@ from urllib.parse import unquote, urlparse
 import typer
 
 from gemlift import __version__, answers
-from gemlift.accuracy import LabelError
+from gemlift.accuracy import LabelError, read_yolo
 from gemlift.agreement import AgreementError, measure_agreement, score_agreement
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.baseline import (
@@ -319,8 +319,11 @@ def _tune_measure(
         counted = image_paths(source, models_dir)
         return lambda folder: score_agreement(folder, counted, vendor_dir)
     if manifest.detection and manifest.test_set:
-        image_paths(path.parent / manifest.test_set, models_dir)
-        label_file(path.parent / manifest.test_set, models_dir)
+        images_of_set = image_paths(labelled := path.parent / manifest.test_set, models_dir)
+        if labelled.is_dir():
+            read_yolo(labelled, images_of_set, len(manifest.detection.classes))
+        else:
+            label_file(labelled, models_dir)
         return lambda folder: score_boxes_on_pc(path, models_dir, vendor_dir, folder)
     return None
 

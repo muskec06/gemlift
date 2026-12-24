@@ -83,3 +83,9 @@
 - Run: `uv run gemlift accuracy examples/yolox-nano/gemlift.yaml artifacts/yolox-nano/<key> --on cpu` (mAP@0.5 0.489)
 - Decision: D-062.
 - Open/problem: YOLOX-nano stays unusable in 8 bit (0.008; one scale per channel 0.15); 16 bit gives 0.479 (CPU 0.489), compiled with 4 calibration images and 3 iterations; with 20 and 10 it is too slow.
+
+### phase-7/05 `page` — done (this commit)
+- What exists: gemlift/page.py (`model_page`); `try` also writes answers.json.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift page artifacts/yolox-nano-lite/<key>`
+- Decision: none.

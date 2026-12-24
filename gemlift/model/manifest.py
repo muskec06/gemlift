@@ -103,6 +103,8 @@ class Preprocessing(Strict):
     scale: tuple[float, ...] = Field(min_length=1)
     color_order: Literal["RGB", "BGR"]
     resize: Literal["stretch", "letterbox"] = "stretch"
+    antialias: bool = True
+    """How images are made smaller. True: as Pillow and torchvision do. False: as OpenCV does, for models trained so."""
     pad_value: int = Field(default=114, ge=0, le=255)
 
     @model_validator(mode="after")
