@@ -5,7 +5,7 @@ What needs neither board nor owner became phase 7.
 
 | Idea | Use | Needs |
 | --- | --- | --- |
-| Accuracy of classification with labels | `agreement` says only "as good as the CPU" | Owner: a data set and its license |
+| A public labelled set for classification | `accuracy` works with the user's own folders; a public set would let everyone compare | Owner: a data set and its license |
 | Camera or video in the application | The most likely real use | Owner: product choice; a board and a camera |
 | Upload to PyPI | `pip install gemlift` instead of a clone | Owner: publishing outside the repo |
 | Upstream patches to T3's docs | Helps every O1 user | Owner said not for now (docs/upstream.md) |

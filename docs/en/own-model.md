@@ -161,6 +161,19 @@ Compare the two before you go to the board. If they differ, look at the score
 threshold in the compiler's settings first: in the example it explains the whole
 difference in mAP@0.5.
 
+For a classification model, `accuracy` counts how often the right class is the
+best answer (`top_1`) or among the best five (`top_5`). Give it your own photos as
+`test_set`: a folder with one folder per class, named after the class, its number
+in the label file (from 0) or its WordNet number:
+
+```text
+photos/tench/1.jpg
+photos/tench/2.jpg
+photos/207/dog.jpg
+```
+
+gemlift ships no such set: the usual one, ImageNet, may not be passed on.
+
 ## 5. Vendor settings
 
 Options of the compiler go into the section `compile.options`, with the names of
@@ -171,8 +184,8 @@ the compiler may never finish.
 ## Limits
 
 - Only ONNX, one image input, batch size 1.
-- `accuracy` knows detection models with outputs "boxes, labels". `package` knows
-  those and classification models (section `classification`, see
+- `try`, `accuracy` and `package` know detection models with outputs "boxes,
+  labels" and classification models (section `classification`, see
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` fills it).
 - `run` and `measure` work with every model; outputs come back as .npy files.
 

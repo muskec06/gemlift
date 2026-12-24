@@ -160,6 +160,19 @@ uv run gemlift accuracy examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-na
 Karta geçmeden önce ikisini karşılaştır. Fark varsa önce derleyici
 ayarlarındaki skor eşiğine bak: örnekte mAP@0.5 farkının tamamı oradan gelir.
 
+Sınıflandırma modelinde `accuracy`, doğru sınıfın ne sıklıkta ilk cevap (`top_1`)
+veya ilk beş cevaptan biri (`top_5`) olduğunu sayar. `test_set` olarak kendi
+fotoğraflarını ver: her sınıf için bir klasör; adı sınıfın adı, etiket dosyasındaki
+sırası (0'dan başlar) veya WordNet numarası:
+
+```text
+photos/tench/1.jpg
+photos/tench/2.jpg
+photos/207/dog.jpg
+```
+
+gemlift böyle bir küme vermez: yaygın olanı, ImageNet, başkasına aktarılamaz.
+
 ## 5. Derleyici ayarları
 
 Derleyicinin seçenekleri `compile.options` bölümüne,
@@ -170,8 +183,8 @@ tanımlanmalıdır; yoksa derleyici hiç bitmeyebilir.
 ## Sınırlar
 
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
-- `accuracy`, çıktısı "kutular, etiketler" olan tespit modellerini tanır. `package`
-  bunları ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
+- `try`, `accuracy` ve `package`, çıktısı "kutular, etiketler" olan tespit
+  modellerini ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` doldurur).
 - `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
 

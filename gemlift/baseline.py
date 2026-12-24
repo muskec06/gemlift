@@ -20,8 +20,10 @@ DEFAULT_TOLERANCE = {
     "peak_memory": 0.10,
     "map_50": 0.02,
     "map_50_95": 0.02,
+    "top_1": 0.02,
+    "top_5": 0.02,
 }
-HIGHER_IS_BETTER = ("map_50", "map_50_95")
+HIGHER_IS_BETTER = ("map_50", "map_50_95", "top_1", "top_5")
 SAME = ("model", "model_sha256", "board", "ran_on", "input", "user")
 
 

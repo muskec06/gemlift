@@ -52,9 +52,10 @@ def fetch_images(source: Path, models_dir: Path) -> tuple[int, int]:
 
 
 def image_paths(source: Path, models_dir: Path) -> list[Path]:
-    """Images in file name order (folder) or list order (YAML, verified)."""
+    """Images in file name order (folder, then the folders in it, one per class) or list order (YAML, verified)."""
     if source.is_dir():
-        found = sorted(path for path in source.iterdir() if path.suffix.lower() in SUFFIXES)
+        folders = sorted(path for path in source.iterdir() if path.is_dir() and not path.name.startswith("."))
+        found = [path for folder in (source, *folders) for path in _images_in(folder)]
         if not found:
             raise FetchError(f"{source}: no images ({', '.join(sorted(SUFFIXES))})")
         return found
@@ -64,6 +65,10 @@ def image_paths(source: Path, models_dir: Path) -> list[Path]:
         if not path.is_file() or file_sha256(path) != file.sha256:
             raise FetchError(f"{path} missing or damaged; run 'gemlift model fetch' first")
     return paths
+
+
+def _images_in(folder: Path) -> list[Path]:
+    return sorted(path for path in folder.iterdir() if path.suffix.lower() in SUFFIXES)
 
 
 def label_file(source: Path, models_dir: Path) -> tuple[Path, str | None]:

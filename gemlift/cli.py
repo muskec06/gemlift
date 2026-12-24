@@ -45,7 +45,7 @@ from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
-from gemlift.scoring import load_test, run_on_pc, score_outputs
+from gemlift.scoring import image_outputs, load_test, run_on_pc, score_outputs
 from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
@@ -210,7 +210,7 @@ def try_command(
         typer.echo(f"ran on: {run['ran_on']}{'' if place is Place.board else ', on this PC'}")
         for index, path in enumerate(images):
             drawing = target / f"{index:04d}-{path.stem}.boxes.png" if draw else None
-            outputs = answers.image_outputs(target, index)
+            outputs = image_outputs(target, index)
             typer.echo(f"{path.name}: {answers.answer(model, record, names, outputs, path, min_score, drawing)}")
     except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, OSError, ValueError) as exc:
         _fail(exc)
@@ -259,7 +259,7 @@ def accuracy_command(
     vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
     out: Path = typer.Option(Path("out"), help="Outputs and report go to a new folder in here."),
 ) -> None:
-    """Accuracy (mAP) of a compiled detection model on the manifest's labelled test set."""
+    """Accuracy on the manifest's labelled test set: mAP for detection, top-1 and top-5 for classification."""
     target = _new_folder(out, folder)
     try:
         test = load_test(manifest, folder, models_dir)
@@ -268,7 +268,7 @@ def accuracy_command(
             run = run_on_board(folder, remote, test.images, target, sudo, ask_password=_ask(remote))
         else:
             run = run_on_pc(folder, test.images, target, place.value, vendor_dir)
-        report = make_report(run, score_outputs(test, target), digest(test.images), current_commit())
+        report = make_report(run, score_outputs(test, target), test.input_id, current_commit())
         path = write_report(report, target)
     except (
         SchemaError,

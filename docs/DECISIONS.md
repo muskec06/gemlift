@@ -65,3 +65,4 @@ A changed decision is not deleted; append "→ replaced by D-MMM".
 | D-058 | 2026-12-24 | 2/02 | `gemlift tune` compiles with the backend's `settings_to_try` and picks the fastest one within 0.02 of the best | The best setting differed by model: MobileNet v3 keeps 0 of 100 answers in 8 bits, 95 in 16 |
 | D-059 | 2026-12-24 | 7/01 | Phase 7, wider use, runs ahead of the open gates; board results still come first when they arrive | The owner has no board now and asked to go on; everything in it can be tested on the PC |
 | D-060 | 2026-12-24 | 7/01 | Label files are downloaded with URL and SHA256 like models; their line count must match the model's output | Names are someone else's file with its own license; a shifted list gives wrong names without an error |
+| D-061 | 2026-12-24 | 7/03 | Classification test sets are folders, one per class; no public set is offered | The usual layout; ImageNet and what is cut from it have terms that need the owner's decision |

@@ -52,3 +52,9 @@
 - Decision: D-056. Artifacts compiled before get a new key.
 - Checked later: four models with the new defaults load in the board's own runtime under emulation, up to `/dev/mem`: `bash scripts/board-image-test.sh artifacts/<name>/<key> ...`. A fresh clone gives the same key.
 - Open/problem: GlobalAveragePool over 56x56 stays on the CPU (one node in MobileNet v3 small).
+
+### phase-1/01 `model init`, phase-2/02 `tune`, docs/backlog.md — done (this commit)
+- What exists: gemlift/model/create.py (`build_manifest`), gemlift/tune.py (`try_settings`, `choose`), `settings_to_try` in the backend interface.
+- Next step will use: results/ of the first board run; without a board, the first row of docs/backlog.md.
+- Run: `uv run gemlift tune examples/mobilenet-v2/gemlift.yaml` (about 5 minutes); expect 48, 88 and 92 of 100 and `best: 16 bit`.
+- Decision: D-057, D-058.
