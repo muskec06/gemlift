@@ -70,3 +70,16 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift try examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --image photo.jpg`
 - Decision: none.
+
+### phase-7/03 accuracy of classification — done (this commit)
+- What exists: gemlift/top.py (`folder_classes`, `top_scores`); gemlift/scoring.py (`Test.truth`, `Test.input_id`, `image_outputs`); `compare` judges top_1 and top_5.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy <gemlift.yaml with test_set: photos> artifacts/<name>/<key> --on emulation`
+- Decision: D-061.
+
+### phase-7/04 raw YOLOX output — done (this commit)
+- What exists: gemlift/boxes.py (`read_boxes(layout, ...)`), `detection.format: yolox`, `score_boxes_on_pc` used by `tune`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy examples/yolox-nano/gemlift.yaml artifacts/yolox-nano/<key> --on cpu` (mAP@0.5 0.489)
+- Decision: D-062.
+- Open/problem: YOLOX-nano stays unusable in 8 bit (0.008; one scale per channel 0.15); 16 bit gives 0.479 (CPU 0.489), compiled with 4 calibration images and 3 iterations; with 20 and 10 it is too slow.

@@ -53,6 +53,14 @@ class CompileSettings(Strict):
     """Option name -> a file the option points to."""
 
 
+class BoxLimits(Strict):
+    """What the accelerator's own step for boxes keeps. Set them to what the plain model does, or the two differ."""
+
+    min_score: float = Field(gt=0, lt=1)
+    candidates: int = Field(gt=0)
+    """Best boxes looked at, before overlapping ones are dropped."""
+
+
 class DetectionOutput(Strict):
     """How to read the outputs of a detection model."""
 
@@ -62,6 +70,8 @@ class DetectionOutput(Strict):
     """
     nms_iou: float = Field(gt=0, le=1)
     """Boxes of one class that overlap more than this count as one."""
+    accelerator: BoxLimits | None = None
+    """For models whose boxes the accelerator picks out itself; without it the vendor file's limits hold."""
     classes: tuple[str, ...] = ()
     """Name of each label, in order."""
 

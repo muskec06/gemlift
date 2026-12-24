@@ -105,6 +105,8 @@ kutular çizilmiş kopyaları durur. Paket modeli de içerir: başkasına vermed
 | `missing or damaged; run 'gemlift model fetch' first` | 2. adımı yeniden yap |
 | `this machine is not a known board` | `--host` başka bir bilgisayarı gösteriyor |
 | `the model was made for SDK ...` | Kartta başka bir Edge AI sürümü var; o sürüm için derle |
+| `IPC init failed` | Kartı kapat ve gücünü kes; Edge AI paketi kurulduktan sonra [gemscout](../field-notes.md) projesinde yeniden başlatma yetmedi |
+| Kartta `TIDLExecutionProvider` yok | `pip install onnxruntime`, kartın kendi sürümünü gizler: `pip uninstall onnxruntime`, `sudo` ile de |
 | `ran on: cpu` | Hızlandırıcı kullanılmadı; karttaki klonda `python3 -m gemlift.onboard.doctor` çalıştır |
 
 Sonraki: [kendi modelin](own-model.md).

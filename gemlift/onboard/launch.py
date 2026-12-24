@@ -26,7 +26,7 @@ LOG = "log.txt"
 LIMIT_S = 300
 TIMED_OUT = 124
 COLOUR = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
-VENDOR_ERROR = re.compile(r"\berror\b", re.IGNORECASE)
+VENDOR_ERROR = re.compile(r"\b(error|failed)\b", re.IGNORECASE)
 
 
 class RunError(Exception):

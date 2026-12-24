@@ -87,6 +87,7 @@ files of the next phase from this list. Every gate needs a green board run.
 | 5 | Guides and upstream | quick start (en, tr); two worked examples; survey-based pull requests to t3gemstone docs (owner approval first); version 0.1.0; gate |
 | 6 | Second board | profile interface review; BeagleY-AI profile (same SoC); what a non-TI backend would need (written note only); gate |
 | 7 | Wider use | needs no board, so it runs ahead of the open gates (D-059): classification in the package; `try`; classification accuracy; raw YOLOX output; one page per model |
+| 8 | Lessons from gemscout | equal thresholds; board facts; YOLO labels; video and camera in the package (D-063) |
 
 ## 7. Board loop
 

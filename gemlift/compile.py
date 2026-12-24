@@ -52,6 +52,7 @@ def compile_manifest(
         images=tuple(images),
         options=manifest.compile.options,
         files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
+        box_limits=manifest.detection.accelerator if manifest.detection else None,
     )
     toolchain = backend.compile_key(request)
     inputs = {

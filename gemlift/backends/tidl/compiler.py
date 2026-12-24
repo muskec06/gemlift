@@ -10,11 +10,13 @@ from typing import Any
 
 from gemlift.backends.base import CompileRequest, CompileResult, CpuNode, OutputCheck, ToolchainError
 from gemlift.backends.tidl.toolchain import PREPROCESS, WORKER, image_tag, run_worker, vendor_set
+from gemlift.model.manifest import BoxLimits
 
 CALIBRATION_ITERATIONS = 10
 COLOR = re.compile(r"\x1b\[[0-9;]*m")
 CPU_ROW = re.compile(r"^\| *(\w+) *\| *(\S+) *\| *(.+?) *\|$", re.MULTILINE)
 RESERVED = {"tidl_tools_path", "artifacts_folder", "advanced_options:calibration_frames"}
+BOX_FILE = "object_detection:meta_layers_names_list"
 CPU_TABLE = re.compile(r"^\| *Node *\| *Node Name *\| *Reason *\|$", re.MULTILINE)
 
 
@@ -35,6 +37,16 @@ def options(request: CompileRequest) -> dict[str, Any]:
     }
 
 
+def with_limits(text: str, limits: BoxLimits) -> str:
+    """The vendor's description of the box step (prototxt) with other limits."""
+    values = {"confidence_threshold": limits.min_score, "top_k": limits.candidates}
+    for name, value in values.items():
+        text, count = re.subn(rf"(?<!\w){name}:\s*[\w.+-]+", f"{name}: {value}", text)
+        if count != 1:
+            raise ToolchainError(f"detection.accelerator: '{name}' occurs {count} times in the file for the box step")
+    return text
+
+
 def _inside(path: Path) -> str:
     """Where an extra file is mounted in the container."""
     return f"/extra/{path.name}"
@@ -42,7 +54,9 @@ def _inside(path: Path) -> str:
 
 def compile_key(request: CompileRequest) -> dict[str, Any]:
     vendor = vendor_set()
+    limits = {"box_limits": request.box_limits.model_dump()} if request.box_limits else {}
     return {
+        **limits,
         "backend": "tidl",
         "release": vendor.list.release,
         "vendor": vendor.hashes,
@@ -63,6 +77,13 @@ def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Pat
     arguments = json.dumps(config)
     mounts = {"/model.onnx": (request.model, False), "/out": (out, True)}
     mounts |= {_inside(path): (path, False) for path in request.files.values()}
+    if request.box_limits:
+        if BOX_FILE not in request.files:
+            raise ToolchainError(f"detection.accelerator needs '{BOX_FILE}' in compile.files")
+        original = request.files[BOX_FILE]
+        changed = log.with_suffix(".prototxt")
+        changed.write_text(with_limits(original.read_text(encoding="utf-8"), request.box_limits), encoding="utf-8")
+        mounts[_inside(original)] = (changed, False)
     if request.images:
         mounts["/images"] = (request.images[0].parent, False)
     counts = run_worker(vendor_dir, ["compile", arguments], mounts, log)

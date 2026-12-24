@@ -92,6 +92,7 @@ Son satır `board-test: OK` veya `board-test: FAIL` olur. İkisi de işe yarar:
 | Kendi kullanıcınla `model ... did not run` | Beklenebilir: T3 belgelerine göre hızlandırıcıya yalnızca root erişir |
 | root ile `model ... did not run` | Gerçek hata; nedeni aynı satırın devamında |
 | `model yolox-nano-lite-from-image/vendor ...` | Kartın paketleriyle gelen model. O çalışıp seninki çalışmıyorsa sorun derlemede; ikisi de çalışmıyorsa kurulumda |
+| Günlükte `IPC init failed` | Kartı kapat, gücünü kes, yeniden aç; yalnızca yeniden başlatmak yetmeyebilir |
 | `none deployed` | Kartta henüz senin modelin yok, yukarıdaki bölüme bak |
 | `this user cannot reach the accelerator` | Normal kullanıcıda beklenir; yalnızca uyarı |
 

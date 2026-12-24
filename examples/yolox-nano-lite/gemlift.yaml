@@ -38,6 +38,9 @@ test_set: ../datasets/coco-test.yaml
 detection:
   format: boxes_labels
   nms_iou: 0.45  # as in the prototxt
+  accelerator:  # as the plain model; the prototxt has 0.3 and 200 (docs/en/own-model.md, section 5)
+    min_score: 0.01
+    candidates: 1000
   classes: [
     person, bicycle, car, motorcycle, airplane, bus, train, truck, boat, traffic light, fire
     hydrant, stop sign, parking meter, bench, bird, cat, dog, horse, sheep, cow, elephant, bear,

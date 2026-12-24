@@ -105,6 +105,8 @@ the package on.
 | `missing or damaged; run 'gemlift model fetch' first` | Step 2 again |
 | `this machine is not a known board` | `--host` points to another computer |
 | `the model was made for SDK ...` | The board has another Edge AI version; compile for that one |
+| `IPC init failed` | Shut the board down and take its power off; a reboot was not enough for [gemscout](../field-notes.md) after installing the Edge AI package |
+| No `TIDLExecutionProvider` on the board | `pip install onnxruntime` hides the board's own version: `pip uninstall onnxruntime`, also with `sudo` |
 | `ran on: cpu` | The accelerator was not used; run `python3 -m gemlift.onboard.doctor` in the clone on the board |
 
 Next: [your own model](own-model.md).

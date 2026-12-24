@@ -9,7 +9,7 @@ from typing import Any, Literal, Protocol
 
 from gemlift.backends.vendor import VendorSet
 from gemlift.model.graph import Graph
-from gemlift.model.manifest import ModelInput, Preprocessing
+from gemlift.model.manifest import BoxLimits, ModelInput, Preprocessing
 from gemlift.schema import Strict
 
 
@@ -62,6 +62,7 @@ class CompileRequest(Strict):
     options: dict[str, str | int | float]
     files: dict[str, Path]
     """From the manifest's compile section; option name -> value or local file."""
+    box_limits: BoxLimits | None = None
 
 
 class CpuNode(Strict):

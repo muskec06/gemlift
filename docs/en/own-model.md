@@ -204,6 +204,29 @@ Options of the compiler go into the section `compile.options`, with the names of
 Detection models usually need their post-processing described there, otherwise
 the compiler may never finish.
 
+That description has limits of its own, and they cost us accuracy unnoticed. TI's
+file for YOLOX-nano-lite drops every box under a score of 0.3 and looks at 200
+candidates; the plain model gives boxes from 0.01. `detection.accelerator` in the
+manifest sets both without touching the downloaded file:
+
+```yaml
+detection:
+  accelerator:
+    min_score: 0.01
+    candidates: 1000
+```
+
+| YOLOX-nano-lite, 100 images, on the PC | mAP@0.5 | mAP@0.5:0.95 |
+| --- | --- | --- |
+| CPU, not compiled | 0.473 | 0.304 |
+| Emulation, limits of TI's file | 0.369 | 0.224 |
+| Emulation, limits as above | 0.493 | 0.283 |
+
+More boxes to sort may cost time on the board; that has not been measured.
+
+Does emulation tell the truth about the board? In [gemscout](../field-notes.md), a
+project on the same board, mAP@0.5 was 0.5887 both on the board and in emulation.
+
 ## Limits
 
 - Only ONNX, one image input, batch size 1.

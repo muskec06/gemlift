@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** every open step waits for the owner. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** the first pending step of phase 8. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-24 phase 7 interim](reports/2026-12-24-phase-7-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -85,27 +85,35 @@ Rules: CLAUDE.md → "Session routine".
 | [04-yolox-output](steps/phase-7/04-yolox-output.md) | done |
 | [05-model-page](steps/phase-7/05-model-page.md) | done |
 
+## Phase 8 — Lessons from gemscout
+
+| Step | State |
+| --- | --- |
+| [01-equal-thresholds](steps/phase-8/01-equal-thresholds.md) | done |
+| [02-board-facts](steps/phase-8/02-board-facts.md) | done |
+| [03-yolo-labels](steps/phase-8/03-yolo-labels.md) | pending |
+| [04-video-source](steps/phase-8/04-video-source.md) | pending |
+
 ## Handoff notes (last 3)
+
+### phase-8/02 what gemscout saw on the board — done (this commit)
+- What exists: docs/field-notes.md; the error of a failed run now also shows vendor lines with "failed".
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: nothing to run
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-063.
+
+### phase-8/01 equal thresholds — done (this commit)
+- What exists: manifest `detection.accelerator` (`BoxLimits`), `with_limits` in backends/tidl/compiler.py.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml`
+- Decision: D-064.
 
 ### phase-7/05 `page` — done (this commit)
 - What exists: gemlift/page.py (`model_page`); `try` also writes answers.json.
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift page artifacts/yolox-nano-lite/<key>`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: none.
-
-### phase-7/04 raw YOLOX output — done (this commit)
-- What exists: gemlift/boxes.py (`read_boxes(layout, ...)`), `detection.format: yolox`, `score_boxes_on_pc` used by `tune`.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run gemlift accuracy examples/yolox-nano/gemlift.yaml artifacts/yolox-nano/<key> --on cpu` (mAP@0.5 0.489)
-- Decision: D-062.
-- Open/problem: YOLOX-nano stays unusable in 8 bit (0.008; one scale per channel 0.15); 16 bit gives 0.479 (CPU 0.489), compiled with 4 calibration images and 3 iterations; with 20 and 10 it is too slow.
-
-### phase-7/03 accuracy of classification — done (this commit)
-- What exists: gemlift/top.py (`folder_classes`, `top_scores`); gemlift/scoring.py (`Test.truth`, `Test.input_id`, `image_outputs`); `compare` judges top_1 and top_5.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run gemlift accuracy <gemlift.yaml with test_set: photos> artifacts/<name>/<key> --on emulation`
-- Decision: D-061.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

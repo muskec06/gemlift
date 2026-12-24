@@ -1,0 +1,24 @@
+# What gemscout measured on the board
+
+[gemscout](https://github.com/muskec06/gemscout) is the owner's entry for the T3
+Gemstone Challenge: detection of vehicles and people from the air. It uses the same
+board, vendor release (11_00_06_00) and package (`t3-gem-o1-edgeai` 11.0-3) as
+gemlift. The numbers below are its records of 2026-12-19, at commit 8b4a034, in
+`takimlar/gemscout/docs/kart-olcum/` and `README.md`.
+
+**They are not gemlift runs.** gemlift's code has not run on a board; the gates in
+docs/STATUS.md stay open until results/ holds a run (D-005, D-063).
+
+| Seen on the board | What it means for gemlift |
+| --- | --- |
+| Artifacts compiled on a PC with 11_00_06_00 run on the accelerator; whole model in one part | The chosen release and flow are right |
+| mAP@0.5 on 193 images: board 0.5887, emulation on the PC 0.5887; so do AP per class, precision and recall | `accuracy --on emulation` predicts the board's accuracy, for this model at least |
+| One call of YOLOX-tiny-lite: 640 input about 30 ms, 416 input about 18 ms; 53 times and 39 times faster than the board's CPU (two calls per image: 59.4 and 35.2 ms, 3143 and 1362 ms) | Order of size to expect; not a promise for other models |
+| Pre- and postprocessing in Python on the A53 cores took more time than the model: 5.4 images per second end to end, 14.8 after moving the stages to threads | An application needs threads, `measure` shows the model only |
+| "IPC init failed" after the first installation of the Edge AI package; a reboot did not help, taking the power off did | Say so in the guides and in the error |
+| The accelerator needs root and `/opt/t3-edgeai-env` | As gemlift assumes |
+| `pip install onnxruntime` hides the board's own ONNX Runtime with TIDL | Say so in the guides |
+| USB camera: needs `kernel-module-uvcvideo-<kernel>`; `/dev/video0` and `1` are the video codec; one driver buffer halves the rate of a Logitech C270, two do not | For the camera application |
+| 10 minutes without a break: speed stays, 80 to 85 °C | – |
+
+The image was Desktop v2026.3 on an SD card, not the Minimal v2026.1 reference image.

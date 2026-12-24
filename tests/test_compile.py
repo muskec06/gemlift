@@ -24,6 +24,7 @@ from gemlift.cli import _compile_text, app
 from gemlift.compile import Compiled, compile_manifest
 from gemlift.deploy import code_archive
 from gemlift.model import fetch_model, load_manifest
+from gemlift.model.manifest import BoxLimits
 
 runner = CliRunner()
 ROOT = Path(__file__).resolve().parent.parent
@@ -181,6 +182,21 @@ def test_options_from_the_manifest(manifest: Path) -> None:
     assert result["advanced_options:calibration_frames"] == 4
     with pytest.raises(ToolchainError, match="set by gemlift itself: artifacts_folder"):
         compiler.options(request(manifest, options={"artifacts_folder": "/"}))
+
+
+def test_box_limits(manifest: Path, tmp_path: Path) -> None:
+    text = "nms_param {\n nms_threshold: 0.45\n top_k: 200\n}\nkeep_top_k: 200\nconfidence_threshold: 0.3\n"
+    limits = BoxLimits(min_score=0.01, candidates=1000)
+    changed = compiler.with_limits(text, limits)
+    assert changed == text.replace("top_k: 200\n}", "top_k: 1000\n}").replace("0.3", "0.01")
+    with pytest.raises(ToolchainError, match="'top_k' occurs 0 times"):
+        compiler.with_limits("confidence_threshold: 0.3", limits)
+    asked = request(manifest)
+    assert "box_limits" not in compiler.compile_key(asked)  # older artifacts keep their key
+    asked = asked.model_copy(update={"box_limits": limits})
+    assert compiler.compile_key(asked)["box_limits"] == {"min_score": 0.01, "candidates": 1000}
+    with pytest.raises(ToolchainError, match="needs 'object_detection:meta_layers_names_list'"):
+        compiler.compile_model(asked, tmp_path, tmp_path, tmp_path / "x.log")
 
 
 def test_cpu_table_of_any_width() -> None:

@@ -93,6 +93,7 @@ The last line is `board-test: OK` or `board-test: FAIL`. Both are useful: with
 | `model ... did not run` as your user | May be expected: T3 documents that only root reaches the accelerator |
 | `model ... did not run` as root | A real failure; the reason follows on the same line |
 | `model yolox-nano-lite-from-image/vendor ...` | The model from the board's packages. If it runs and yours does not, the compile is at fault; if neither runs, the setup |
+| `IPC init failed` in the log | Shut the board down and take its power off, then start again; a reboot may not be enough |
 | `none deployed` | No model of yours on the board yet, see the section above |
 | `this user cannot reach the accelerator` | Expected for a normal user; only a warning |
 

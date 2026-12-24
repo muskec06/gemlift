@@ -203,6 +203,29 @@ Derleyicinin seçenekleri `compile.options` bölümüne,
 belgesindeki adlarıyla yazılır. Tespit modellerinde son işleme genellikle burada
 tanımlanmalıdır; yoksa derleyici hiç bitmeyebilir.
 
+O tanımın kendi sınırları vardır ve bize fark ettirmeden doğruluk kaybettirdi. TI'ın
+YOLOX-nano-lite dosyası skoru 0,3'ün altındaki her kutuyu atar ve 200 adaya bakar;
+düz model ise 0,01'den başlayan kutular verir. Manifestteki `detection.accelerator`,
+indirilen dosyaya dokunmadan ikisini de ayarlar:
+
+```yaml
+detection:
+  accelerator:
+    min_score: 0.01
+    candidates: 1000
+```
+
+| YOLOX-nano-lite, 100 görüntü, PC'de | mAP@0.5 | mAP@0.5:0.95 |
+| --- | --- | --- |
+| CPU, derlenmemiş | 0,473 | 0,304 |
+| Emülasyon, TI dosyasının sınırlarıyla | 0,369 | 0,224 |
+| Emülasyon, yukarıdaki sınırlarla | 0,493 | 0,283 |
+
+Daha çok kutuyu sıralamak kartta zaman alabilir; bu ölçülmedi.
+
+Emülasyon kart hakkında doğruyu söyler mi? Aynı kartı kullanan
+[gemscout](../field-notes.md) projesinde mAP@0.5 hem kartta hem emülasyonda 0,5887 çıktı.
+
 ## Sınırlar
 
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
