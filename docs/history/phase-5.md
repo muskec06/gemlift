@@ -114,3 +114,9 @@
 - Run: `sudo gemlift-yolox-nano-lite /dev/video2 --web 8080` (board, never tried)
 - Decision: D-066, D-067.
 - Open/problem: a camera's JPEG is decoded and encoded again; gemscout passes it on as is, take that over if the board is too slow.
+
+### phase-9/02 tracking — done (this commit)
+- What exists: gemlift/apps/track.py (`Tracker.update`).
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `<program> street.mp4 --track`
+- Decision: D-068.

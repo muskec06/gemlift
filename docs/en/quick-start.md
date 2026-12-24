@@ -140,6 +140,22 @@ at the end, `now`. An object out of sight for more than 30 frames gets a new num
 and is counted again. A camera that skips many frames loses objects sooner.
 Wrong boxes are counted as well: `--min-score 0.5` starts objects only from surer ones.
 
+`--send 192.168.7.1:9000` also sends each event, at once, as JSON over UDP to a
+program on that computer. Only addresses on a local network are accepted. Nobody
+confirms these packets and one can get lost; `result/detections.jsonl` has them all.
+A receiver in Python:
+
+```python
+import socket
+
+receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+receiver.bind(("", 9000))
+while True:
+    print(receiver.recv(2000).decode())
+```
+
+It prints, for example, `{"model": "yolox-nano-lite", "time": 1766558400.5, "area": "door", "event": "right", "class": "person", "id": 3}`.
+
 > Video files were tried in emulation on a PC. No camera has been tried yet.
 
 ## If something fails

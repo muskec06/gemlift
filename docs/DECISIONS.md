@@ -73,3 +73,4 @@ Replaced ones move to docs/history/decisions-archive.md.
 | D-068 | 2026-12-24 | 9/01 | Phase 9: tiles, tracking, counting, taken from gemscout; tiles overlap by 5 % and are a detection setting, not a compile setting | Owner chose them; the compiled model stays the same |
 | D-069 | 2026-12-24 | 9/01 | `accuracy` looks at 1000 instead of 100 boxes per image and class where an image has more than 100 objects | COCO's limit makes a full score impossible there; ordinary sets keep COCO's rule |
 | D-070 | 2026-12-24 | 9/03 | An object is where the middle of its lower edge is; ways over a line are named as seen in the image | Feet and wheels touch the ground there; no need to know which end of the line was given first |
+| D-071 | 2026-12-24 | 9/04 | Events go as plain UDP JSON, only to addresses of a local network | No new dependency, the video never waits; nothing leaves for a cloud service |

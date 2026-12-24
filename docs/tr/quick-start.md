@@ -140,6 +140,22 @@ durum olan `now`. 30 kareden uzun süre görünmeyen nesne yeni numara alır ve 
 sayılır. Çok kare atlayan bir kamerada nesneler daha çabuk kaybolur.
 Yanlış kutular da sayılır: `--min-score 0.5` ile yalnızca daha emin olunan kutular yeni nesne başlatır.
 
+`--send 192.168.7.1:9000` her olayı ayrıca, olduğu anda, UDP üzerinden JSON olarak o
+bilgisayardaki bir programa yollar. Yalnızca yerel ağdaki adresler kabul edilir. Bu
+paketler onaylanmaz, biri kaybolabilir; hepsi `result/detections.jsonl` içindedir.
+Python ile bir alıcı:
+
+```python
+import socket
+
+receiver = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+receiver.bind(("", 9000))
+while True:
+    print(receiver.recv(2000).decode())
+```
+
+Yazdığı satıra örnek: `{"model": "yolox-nano-lite", "time": 1766558400.5, "area": "door", "event": "right", "class": "person", "id": 3}`.
+
 > Video dosyaları PC'de emülasyonla denendi. Kamera henüz hiç denenmedi.
 
 ## Bir şey ters giderse

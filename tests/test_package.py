@@ -5,6 +5,7 @@ import json
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 from pathlib import Path
@@ -177,6 +178,16 @@ def test_the_application_for_videos(tmp_path: Path, installed: Path) -> None:
     # The same box in both tiles: two objects, the left one numbered 1.
     entries = lines()[1:]
     assert [item["id"] for item in entries[5]["objects"]] == [1, 2]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver:
+        receiver.bind(("127.0.0.1", 0))
+        receiver.settimeout(10)
+        there = f"127.0.0.1:{receiver.getsockname()[1]}"
+        done = start("street.mp4", "--count", "all=0,0,1,0,1,1,0,1", "--send", there)
+        assert done.returncode == 0, done.stderr
+        event = json.loads(receiver.recv(2000))
+    assert event.pop("time") > 1e9
+    assert event == {"model": "yolox-nano-lite", "area": "all", "event": "entered", "class": "person", "id": 1}
+    assert "--send needs --count" in start("street.mp4", "--send", there).stderr
     assert "is not NAME=x,y,x,y" in start("street.mp4", "--count", "door").stderr
     assert "missing.mp4: cannot be opened as a video" in start("missing.mp4").stderr
     assert "--draw is for images" in start("street.mp4", "--draw").stderr

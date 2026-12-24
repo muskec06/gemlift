@@ -6,12 +6,14 @@ import argparse
 import importlib
 import json
 import sys
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TypeVar
 
 from gemlift.apps import shell, video
 from gemlift.apps.count import Area, Counts, parse_area
+from gemlift.apps.send import Sender
 from gemlift.apps.track import WEAK_SCORE, Tracker
 from gemlift.boxes import Found
 from gemlift.preprocess import open_upright
@@ -52,6 +54,7 @@ def _add_options(parser: argparse.ArgumentParser) -> None:
         metavar="NAME=x,y,x,y",
         help="video: count objects over this line, or in this zone (more points); shares of the image, 0 to 1; repeat",
     )
+    parser.add_argument("--send", metavar="HOST:PORT", help="with --count: each event as JSON over UDP, local network")
     parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
     parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
 
@@ -63,7 +66,10 @@ def _watch(
         raise ValueError("--draw is for images; watch a video with --web 8080")
     names: list[str] = settings["classes"]
     areas: list[Area] = options.count
+    if options.send and not areas:
+        raise ValueError("--send needs --count: only lines and zones make events")
     counts = Counts(areas)
+    sender = Sender(options.send) if options.send else None
     tracker = Tracker(options.min_score) if options.track or areas else None
     weakest = min(options.min_score, WEAK_SCORE) if tracker else options.min_score
 
@@ -76,14 +82,23 @@ def _watch(
         if areas:
             classes = [class_name(item.box.label, names) for item, _ in tracked]
             fields["events"] = counts.update(tracked, classes, size, tracker.numbers())
+        if sender is not None:
+            for event in fields["events"]:
+                sender.send({"model": record["name"], "time": round(time.time(), 3), **event})
         return fields
 
     def shown() -> "dict[str, Any]":
         totals = counts.totals()
         return {"areas": [{"points": a.points, "text": f"{a.name}: {_totals_text(totals[a.name])}"} for a in areas]}
 
-    done = video.watch(str(options.images), record, options, read, say, shown, _tiles(settings, options))
+    try:
+        done = video.watch(str(options.images), record, options, read, say, shown, _tiles(settings, options))
+    finally:
+        if sender:
+            sender.close()
     lines = [f"{done.frames} frames, {done.per_second:.1f} per second"]
+    if sender and sender.failed:
+        lines.append(f"{sender.failed} events could not be sent to {options.send}")
     if areas:
         totals = counts.totals()
         path = options.out / COUNTS

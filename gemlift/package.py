@@ -52,7 +52,7 @@ Comment: Compiled from {url}
 """
 
 
-VIDEO = ("apps/track.py", "apps/count.py", "apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
+VIDEO = ("apps/track.py", "apps/count.py", "apps/send.py", "apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
 MIT = """\
 
 Files: {base}/gemlift/apps/video.* {base}/gemlift/apps/track.py {base}/gemlift/tiles.py

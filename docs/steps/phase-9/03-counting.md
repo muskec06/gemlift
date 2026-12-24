@@ -8,4 +8,4 @@
 
 **Done when:** tested, in the guides in both languages; pushed.
 
-**Out of scope:** sending events over the network (docs/backlog.md).
+**Out of scope:** sending events over the network (step 04).
