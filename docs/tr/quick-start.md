@@ -158,6 +158,22 @@ Yazdığı satıra örnek: `{"model": "yolox-nano-lite", "time": 1766558400.5, "
 
 > Video dosyaları PC'de emülasyonla denendi. Kamera henüz hiç denenmedi.
 
+#### Eklemler ve bölgeler
+
+Diğer iki örneğin ([Kendi modelin](own-model.md), 4. bölüm) paketleri aynı şekilde
+kullanılır. Duruş modelinde `detections.json` her kişinin eklemlerini de içerir;
+çizimler ve sayfa bunları çizgilerle gösterir. Takip ve sayım yukarıdaki gibi çalışır.
+
+Segmentasyon modeli, görüntünün ne kadarının hangi sınıfa ait olduğunu
+`segments.json` dosyasına, videolarda `segments.jsonl` dosyasına yazar. `--draw`
+görüntüyü sınıflara göre boyar, `--maps` her pikselin sınıf numarasını kaydeder:
+
+```bash
+sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
+```
+
+> PC'de emülasyonla denendi, kartta denenmedi.
+
 ## Bir şey ters giderse
 
 | Mesaj | Ne yapmalı |

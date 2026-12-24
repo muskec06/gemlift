@@ -158,6 +158,23 @@ It prints, for example, `{"model": "yolox-nano-lite", "time": 1766558400.5, "are
 
 > Video files were tried in emulation on a PC. No camera has been tried yet.
 
+#### Joints and regions
+
+Packages of the two other examples (section 4 of [Your own model](own-model.md)) are
+used in the same way. With the pose model, `detections.json` also has the joints of
+each person, and drawings and the page show them as lines; tracking and counting
+work as above.
+
+The segmentation model writes `segments.json` with the share of the image per class;
+videos write `segments.jsonl`. `--draw` colors the image by class, `--maps` saves the class
+number of each pixel:
+
+```bash
+sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
+```
+
+> Tried in emulation on the PC, not on the board.
+
 ## If something fails
 
 | Message | What to do |

@@ -25,6 +25,8 @@ EMULATED_INPUTS = 10
 IR_VERSION = 9
 """Newest file format the vendor's ONNX Runtime reads. Later ones add nothing that the opsets it knows can use."""
 CONFIDENT = 0.5
+NEAR_POINT = 0.05
+"""Share of the box height two points may be apart."""
 
 
 def check(_: "dict[str, Any]") -> "dict[str, Any]":
@@ -134,7 +136,12 @@ def emulate(config: "dict[str, Any]") -> "dict[str, Any]":
         {"name": info.name, **_compare([(expected[index], actual[index]) for expected, actual in runs])}
         for index, info in enumerate(plain.get_outputs())
     ]
-    return {"inputs": len(runs), "outputs": outputs, "detections": compare_detections(runs)}
+    return {
+        "inputs": len(runs),
+        "outputs": outputs,
+        "detections": compare_detections(runs, config["output"]),
+        "same_pixels": same_pixels(runs) if config["output"] == "class_map" else None,
+    }
 
 
 def _compare(pairs: "list[tuple[Any, Any]]") -> "dict[str, Any]":
@@ -148,18 +155,24 @@ def _compare(pairs: "list[tuple[Any, Any]]") -> "dict[str, Any]":
     return {"same_shape": True, "correlation": round(min(values), 4) if all(v == v for v in values) else None}
 
 
-def compare_detections(runs: "list[tuple[list[Any], list[Any]]]") -> "dict[str, int] | None":
-    """For models that return boxes [n, x1 y1 x2 y2 score] and labels [n]; None for others.
+def compare_detections(
+    runs: "list[tuple[list[Any], list[Any]]]", layout: "str | None" = None
+) -> "dict[str, int] | None":
+    """For models that return boxes [n, x1 y1 x2 y2 score] and labels [n], or `layout` boxes_points; None for others.
 
     The accelerator suppresses overlapping boxes and fills up to a fixed number
     of rows, so rows cannot be compared one by one. A box scored CONFIDENT or
     higher on one side counts as found if the other side has a box of the same
-    label, scored half that or higher, with an overlap (IoU) of 0.5 or more.
+    label, scored half that or higher, with an overlap (IoU) of 0.5 or more, and
+    if most of its confident points are at the same place there.
     """
     counts = {"cpu": 0, "cpu_found": 0, "emulated": 0, "emulated_found": 0}
     for expected, actual in runs:
         sides: list[list[list[float]]] = []
         for output in (expected, actual):
+            if layout == "boxes_points":
+                sides.append(output[0].reshape(-1, output[0].shape[-1]).tolist())
+                continue
             if len(output) == 2 and output[0].ndim == 3 and len(output[0]) == 1:
                 output = [output[0][0], output[1]]  # some exporters keep the batch
             if len(output) != 2 or output[0].ndim != 2 or output[0].shape[1] != 5 or output[1].size != len(output[0]):
@@ -173,13 +186,27 @@ def compare_detections(runs: "list[tuple[list[Any], list[Any]]]") -> "dict[str, 
     return counts
 
 
+def same_pixels(runs: "list[tuple[list[Any], list[Any]]]") -> float:
+    """Share of the pixels with the same class on both sides, in the worst run."""
+
+    def classes(output: Any) -> Any:
+        return output.argmax(axis=1) if output.shape[1] > 1 else output[:, 0]
+
+    return round(min(float((classes(cpu[0]) == classes(other[0])).mean()) for cpu, other in runs), 4)
+
+
 def _same_object(box: "list[float]", other: "list[float]") -> bool:
     width = min(box[2], other[2]) - max(box[0], other[0])
     height = min(box[3], other[3]) - max(box[1], other[1])
     if box[5] != other[5] or other[4] < CONFIDENT / 2 or width <= 0 or height <= 0:
         return False
     areas = [(b[2] - b[0]) * (b[3] - b[1]) for b in (box, other)]
-    return width * height / (sum(areas) - width * height) >= 0.5
+    if width * height / (sum(areas) - width * height) < 0.5:
+        return False
+    near = (NEAR_POINT * (box[3] - box[1])) ** 2
+    points = [index for index in range(6, len(box), 3) if box[index + 2] >= CONFIDENT]
+    same = [(box[i] - other[i]) ** 2 + (box[i + 1] - other[i + 1]) ** 2 <= near for i in points]
+    return 2 * sum(same) >= len(same)
 
 
 def _inputs(config: "dict[str, Any]") -> "Iterator[Any]":

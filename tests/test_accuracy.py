@@ -10,7 +10,7 @@ import pytest
 from PIL import Image
 
 from gemlift.accuracy import LabelError, Truth, evaluate, read_coco, read_yolo
-from gemlift.boxes import Box, Found, read_boxes
+from gemlift.boxes import Box, Found, Point, read_boxes
 
 # pycocotools 2.x (COCOeval, bbox) on the data of made_up().
 REF_50 = 0.5390539053905391
@@ -128,3 +128,55 @@ def test_more_objects_than_coco_looks_at() -> None:
     boxes = [Box(20 * index, 0, 20 * index + 10, 10, 0) for index in range(150)]
     truths = {"crowd.jpg": [Truth(box, crowd=False) for box in boxes]}
     assert evaluate({"crowd.jpg": [Found(box, 0.9) for box in boxes]}, truths)["map_50"] == pytest.approx(1)
+
+
+# pycocotools 2.x (COCOeval, keypoints) on the data of made_up_people().
+POSE_50 = 0.409713129649984
+POSE_50_95 = 0.2514911731536505
+
+
+def made_up_people() -> tuple[dict[str, list[Found]], dict[str, list[Truth]]]:
+    """Fourteen images with shifted, doubled and missed people, crowds, people without labelled joints, a full one."""
+    source = random.Random(5)
+    found: dict[str, list[Found]] = {}
+    truths: dict[str, list[Truth]] = {}
+    for number in range(14):
+        name = f"{number:02d}.jpg"
+        found[name], truths[name] = [], []
+        for _ in range(25 if number == 13 else number % 5):
+            x, y, width, height = (source.uniform(20, 200) for _ in range(4))
+            seen = [0 if source.random() < 0.3 else source.randrange(1, 3) for _ in range(17)]
+            kind = source.random()
+            if kind < 0.3:
+                seen = [0] * 17
+            spots = [(x + source.random() * width, y + source.random() * height, s) for s in seen]
+            box = Box(x, y, x + width, y + height, 0)
+            truths[name].append(Truth(box, kind < 0.1, tuple(spots), width * height * 0.6))
+            for _ in range(source.randrange(3)):
+                blur = source.choice([0.01, 0.04, 0.1]) * height
+                points = tuple(
+                    Point(px + source.gauss(0, blur), py + source.gauss(0, blur), 0.9) for px, py, _ in spots
+                )
+                found[name].append(Found(box, round(source.random(), 1), points))
+    return found, truths
+
+
+def test_same_values_for_joints_as_pycocotools() -> None:
+    result = evaluate(*made_up_people(), points=True)
+    assert result == {
+        "pose_map_50": pytest.approx(POSE_50, abs=1e-9),
+        "pose_map_50_95": pytest.approx(POSE_50_95, abs=1e-9),
+    }
+    other = {"a": [Found(Box(0, 0, 1, 1, 0), 1.0, (Point(0, 0, 1),))]}
+    with pytest.raises(LabelError, match="17 joints"):
+        evaluate(other, {"a": [Truth(Box(0, 0, 1, 1, 0), False, ((0, 0, 2),), 1)]}, points=True)
+
+
+def test_boxes_with_points_back_in_image_pixels() -> None:
+    row = [10, 20, 30, 40, 0.9, 0, 12, 24, 0.8, 28, 36, 0.1]
+    output = numpy.array([[[row, [0] * 12]]], dtype="float32")
+    (item,) = read_boxes("boxes_points", [output], (200, 100), [1, 3, 80, 80], True, 0.45)
+    assert item.box == (pytest.approx(25), pytest.approx(50), pytest.approx(75), pytest.approx(100), 0)
+    assert [tuple(point) for point in item.points] == [pytest.approx((30, 60, 0.8)), pytest.approx((70, 90, 0.1))]
+    with pytest.raises(ValueError, match="not boxes with points"):
+        read_boxes("boxes_points", [output[..., :11]], (200, 100), [1, 3, 80, 80], True, 0.45)

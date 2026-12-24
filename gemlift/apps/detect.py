@@ -15,11 +15,13 @@ from gemlift.apps import shell, video
 from gemlift.apps.count import Area, Counts, parse_area
 from gemlift.apps.send import Sender
 from gemlift.apps.track import WEAK_SCORE, Tracker
-from gemlift.boxes import Found
+from gemlift.boxes import Found, Point
 from gemlift.preprocess import open_upright
 from gemlift.tiles import Tiles, parse_tiles, read_tiles
 
 COUNTS = "counts.json"
+SURE_POINT = 0.5
+"""Points below are not drawn: mostly guesses for hidden or cut off parts."""
 T = TypeVar("T")
 
 
@@ -76,9 +78,9 @@ def _watch(
     def read(outputs: "list[Any]", size: "tuple[int, int]") -> "dict[str, Any]":
         found = _read(outputs, size, record, settings, options, weakest)
         if tracker is None:
-            return {"objects": [_as_json(item, names) for item in found]}
+            return {"objects": [_as_json(item, settings) for item in found]}
         tracked = tracker.update(found)
-        fields: dict[str, Any] = {"objects": [{**_as_json(item, names), "id": number} for item, number in tracked]}
+        fields: dict[str, Any] = {"objects": [{**_as_json(item, settings), "id": number} for item, number in tracked]}
         if areas:
             classes = [class_name(item.box.label, names) for item, _ in tracked]
             fields["events"] = counts.update(tracked, classes, size, tracker.numbers())
@@ -89,7 +91,8 @@ def _watch(
 
     def shown() -> "dict[str, Any]":
         totals = counts.totals()
-        return {"areas": [{"points": a.points, "text": f"{a.name}: {_totals_text(totals[a.name])}"} for a in areas]}
+        lines = {"areas": [{"points": a.points, "text": f"{a.name}: {_totals_text(totals[a.name])}"} for a in areas]}
+        return {**lines, "lines": settings["lines"], "sure_point": SURE_POINT}
 
     try:
         done = video.watch(str(options.images), record, options, read, say, shown, _tiles(settings, options))
@@ -137,8 +140,8 @@ def _tiles(settings: shell.Settings, options: argparse.Namespace) -> Tiles:
 def _answer(path: Path, found: "list[Found]", settings: shell.Settings, options: argparse.Namespace) -> shell.Answer:
     names: list[str] = settings["classes"]
     if options.draw:
-        draw(path, found, names, options.out / f"{path.stem}.boxes{path.suffix}")
-    return shell.Answer({"objects": [_as_json(item, names) for item in found]}, answer_text(found, names))
+        draw(path, found, settings, options.out / f"{path.stem}.boxes{path.suffix}")
+    return shell.Answer({"objects": [_as_json(item, settings) for item in found]}, answer_text(found, names))
 
 
 def answer_text(found: "list[Found]", names: "list[str]") -> str:
@@ -149,16 +152,35 @@ def class_name(label: int, names: "list[str]") -> str:
     return names[label] if label < len(names) else f"class {label}"
 
 
-def _as_json(item: Found, names: "list[str]") -> "dict[str, Any]":
+def _as_json(item: Found, settings: shell.Settings) -> "dict[str, Any]":
     box = [round(value, 1) for value in item.box[:4]]
-    return {"class": class_name(item.box.label, names), "score": round(item.score, 3), "box": box}
+    entry = {"class": class_name(item.box.label, settings["classes"]), "score": round(item.score, 3), "box": box}
+    if not item.points:
+        return entry
+    points = {name: [round(x, 1), round(y, 1), round(score, 3)] for name, (x, y, score) in _named(item, settings)}
+    return {**entry, "points": points}
 
 
-def draw(path: Path, found: "list[Found]", names: "list[str]", target: Path) -> None:
+def _named(item: Found, settings: shell.Settings) -> "list[tuple[str, Point]]":
+    names: list[str] = settings["points"]
+    if len(names) != len(item.points):
+        raise ValueError(f"the model gives {len(item.points)} points, the manifest names {len(names)}")
+    return list(zip(names, item.points, strict=True))
+
+
+def draw(path: Path, found: "list[Found]", settings: shell.Settings, target: Path) -> None:
+    """`settings`: the manifest's detection section."""
+    names: list[str] = settings["classes"]
     drawing: Any = importlib.import_module("PIL.ImageDraw")
     image = open_upright(str(path)).convert("RGB")
     pen, font = drawing.Draw(image), importlib.import_module("PIL.ImageFont").load_default()
     for item in found:
+        sure = {name: point for name, point in _named(item, settings) if point.score >= SURE_POINT}
+        for one, other in settings["lines"]:
+            if one in sure and other in sure:
+                pen.line((*sure[one][:2], *sure[other][:2]), fill=(0, 200, 255), width=3)
+        for x, y, _ in sure.values():
+            pen.ellipse((x - 3, y - 3, x + 3, y + 3), fill=(255, 255, 0))
         pen.rectangle(item.box[:4], outline=(255, 64, 0), width=3)
         text, corner = f"{class_name(item.box.label, names)} {item.score:.2f}", (item.box.x1 + 4, item.box.y1 + 4)
         width, height = font.getmask(text).size  # textbbox fails with Pillow 9.0 and this font

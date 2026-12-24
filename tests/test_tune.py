@@ -83,7 +83,7 @@ def test_detection_is_scored_with_the_labels(tmp_path: Path, monkeypatch: pytest
         return value, f"mAP@0.5 {value} on 100 images"
 
     monkeypatch.setattr(tune, "compile_manifest", compile_manifest)
-    monkeypatch.setattr(cli, "score_boxes_on_pc", score)
+    monkeypatch.setattr(cli, "score_on_pc", score)
     for name in ("_checked_graph", "image_paths", "label_file"):
         monkeypatch.setattr(cli, name, lambda *_: None)
     result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "yolox-nano" / "gemlift.yaml")])

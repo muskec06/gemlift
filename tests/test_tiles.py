@@ -79,3 +79,19 @@ def test_tiles_as_text() -> None:
     for wrong in ("0x1", "2", "9x1", "2x1x1", "2X1"):
         with pytest.raises(ValueError, match="COLUMNSxROWS"):
             parse_tiles(wrong)
+
+
+def test_points_move_and_join_with_their_boxes() -> None:
+    def side(*box: float) -> list[Any]:
+        """A person with two points: at the left end of the box and at the right one, sure where the box ends inside."""
+        x1, x2 = box[0], box[2]
+        row = [*box, 0.9, 0, x1, 50, 0.9 if x1 > 0 else 0.2, x2, 50, 0.9 if x2 < 200 else 0.2]
+        return [numpy.array([row], dtype="float32")]
+
+    # On the seam, cut by both tiles: the surer point of each pair.
+    (one,) = read_tiles("boxes_points", [side(150, 0, 200, 100), side(0, 0, 60, 100)], SIZE, RECORD, 0.65, (2, 1))
+    assert [round(value) for value in one.box[:4]] == [150, 0, 250, 100]
+    assert [(round(point.x), round(point.score, 1)) for point in one.points] == [(150, 0.9), (250, 0.9)]
+    # Whole in the second tile only.
+    (one,) = read_tiles("boxes_points", [side(192, 0, 200, 100), side(2, 0, 40, 100)], SIZE, RECORD, 0.65, (2, 1))
+    assert [round(point.x) for point in one.points] == [192, 230]

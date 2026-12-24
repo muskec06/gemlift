@@ -192,6 +192,36 @@ YOLO format: `photo.txt` for `photo.jpg`, one line `class x y width height` per
 object, as shares of the image. The two may lie side by side, in two folders, or
 under `images/` and `labels/`. An image without a text file counts as empty.
 
+### People's joints, and a class for each pixel
+
+Two more examples work with the same commands, from `compile` to `package`:
+
+| Example | It finds | `accuracy` prints |
+| --- | --- | --- |
+| `examples/yolox-pose-tiny-lite` | People and 17 joints of each | `pose_map_50`, `pose_map_50_95`: as mAP, by how near the joints are |
+| `examples/deeplabv3plus-mobilenetv2` | The class of each pixel, 20 kinds of objects | `miou`: overlap with the labelled regions, mean over the classes; `pixel_accuracy` |
+
+A pose model is a detection model with points: `task: keypoint`, and in `detection` the
+`format: boxes_points`, the names of its `points` and the `lines` to draw between
+them. The model's one output has a row per person: x1, y1, x2, y2, score, label, then
+x, y, score per point. A segmentation model has `task: segmentation` and the section
+`segmentation` with its `classes`, the background first; its one output is the class of
+each pixel or a score per class.
+
+Both on the PC, 100 images:
+
+| Example | CPU, not compiled | Emulation |
+| --- | --- | --- |
+| Pose, `pose_map_50` / `pose_map_50_95` | 0.774 / 0.428 | not measured yet |
+| Segmentation, `miou` / `pixel_accuracy` | 0.493 / 0.861 | not measured yet |
+
+The model zoo states 0.578 mean IoU on its own, larger set; on 300 other images we
+got 0.523. With few images a rare class weighs as much as a common one.
+
+`accuracy` needs COCO labels for these two, as a list of images with `labels`
+(`examples/datasets/coco-pose-test.yaml`); for your own images `try --draw` shows what
+the model finds.
+
 ### Keep it on one page
 
 `page` puts what is known about a compiled model into one HTML file: which layers
@@ -234,6 +264,20 @@ More boxes to sort may cost time on the board; that has not been measured.
 Does emulation tell the truth about the board? In [gemscout](../field-notes.md), a
 project on the same board, mAP@0.5 was 0.5887 both on the board and in emulation.
 
+### Leave a part on the CPU
+
+Sometimes the accelerator's result is wrong for the last part of a model. On the pose
+example everything fits the accelerator, but then the joints are off by most of the
+person's height. `cpu_from` names the first nodes of such a part; they and all that
+use their results stay on the CPU. `compile` counts them:
+
+```yaml
+compile:
+  cpu_from: ["177", "201", "224"]
+```
+
+How long that part takes on the board's CPU has not been measured.
+
 ## Limits
 
 - Only ONNX, one image input, batch size 1.
@@ -241,6 +285,8 @@ project on the same board, mAP@0.5 was 0.5887 both on the board and in emulation
   labels" (`format: boxes_labels`) or the YOLOX authors' raw output (`format:
   yolox`, see `examples/yolox-nano/gemlift.yaml`), and classification models (section `classification`, see
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` fills it).
+- Also pose models (`format: boxes_points`) and segmentation models (section
+  `segmentation`), one output each, see section 4.
 - `run` and `measure` work with every model; outputs come back as .npy files.
 
 ## Models we compiled

@@ -102,8 +102,17 @@ Rules: CLAUDE.md → "Session routine".
 | [02-tracking](steps/phase-9/02-tracking.md) | done |
 | [03-counting](steps/phase-9/03-counting.md) | done |
 | [04-events](steps/phase-9/04-events.md) | done |
+| [05-pose](steps/phase-9/05-pose.md) | partial |
+| [06-segmentation](steps/phase-9/06-segmentation.md) | partial |
 
 ## Handoff notes (last 3)
+
+### phase-9/05 pose and 06 segmentation — partial (this commit)
+- What exists: gemlift/classmap.py, gemlift/regions.py, apps/segment.py; `format: boxes_points`, `compile.cpu_from`; two examples.
+- Next step will use: `read_class_map(outputs, size, shape, letterbox, grid)`, `Found.points`.
+- Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
+- Decision: D-072 to D-074.
+- Left: accuracy of both in emulation (into both own-model.md), the slow tests with the new examples.
 
 ### phase-9/04 events — done (this commit)
 - What exists: gemlift/apps/send.py (`Sender`), `--send HOST:PORT`.

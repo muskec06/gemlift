@@ -192,6 +192,36 @@ bir klasör olabilir: `photo.jpg` için `photo.txt`, her nesneye bir satır
 klasörde ya da `images/` ve `labels/` altında durabilir. Metin dosyası olmayan
 görüntü boş sayılır.
 
+### İnsanların eklemleri ve her pikselin sınıfı
+
+İki örnek daha, `compile`'dan `package`'a kadar aynı komutlarla çalışır:
+
+| Örnek | Ne bulur | `accuracy` ne yazar |
+| --- | --- | --- |
+| `examples/yolox-pose-tiny-lite` | İnsanları ve her birinin 17 eklemini | `pose_map_50`, `pose_map_50_95`: mAP gibi, eklemlerin yakınlığına göre |
+| `examples/deeplabv3plus-mobilenetv2` | Her pikselin sınıfını, 20 tür nesne | `miou`: etiketli bölgelerle örtüşme, sınıfların ortalaması; `pixel_accuracy` |
+
+Duruş modeli, noktaları da olan bir tespit modelidir: `task: keypoint`; `detection`
+içinde `format: boxes_points`, noktaların adları (`points`) ve aralarına çizilecek
+çizgiler (`lines`). Modelin tek çıktısında kişi başına bir satır vardır: x1, y1, x2,
+y2, skor, etiket, sonra nokta başına x, y, skor. Segmentasyon modelinde `task:
+segmentation` ve `classes` listesini içeren `segmentation` bölümü vardır, listede ilk
+sırada arka plan durur; tek çıktısı her pikselin sınıfı ya da sınıf başına bir skordur.
+
+İkisi de PC'de, 100 görüntüyle:
+
+| Örnek | CPU, derlenmemiş | Emülasyon |
+| --- | --- | --- |
+| Duruş, `pose_map_50` / `pose_map_50_95` | 0,774 / 0,428 | henüz ölçülmedi |
+| Segmentasyon, `miou` / `pixel_accuracy` | 0,493 / 0,861 | henüz ölçülmedi |
+
+Model listesi kendi, daha büyük kümesinde 0,578 ortalama IoU verir; başka 300 görüntüde
+biz 0,523 bulduk. Görüntü az olunca nadir bir sınıf, sık görülen kadar ağırlık taşır.
+
+`accuracy` bu ikisi için COCO etiketleri ister: `labels` içeren bir görüntü listesi
+(`examples/datasets/coco-pose-test.yaml`). Kendi görüntülerinde modelin ne bulduğunu
+`try --draw` gösterir.
+
 ### Hepsi tek sayfada
 
 `page`, derlenmiş model hakkında bilinenleri tek bir HTML dosyasına koyar: CPU'da
@@ -234,6 +264,20 @@ Daha çok kutuyu sıralamak kartta zaman alabilir; bu ölçülmedi.
 Emülasyon kart hakkında doğruyu söyler mi? Aynı kartı kullanan
 [gemscout](../field-notes.md) projesinde mAP@0.5 hem kartta hem emülasyonda 0,5887 çıktı.
 
+### Bir bölümü CPU'da bırak
+
+Bazen hızlandırıcı, modelin son bölümünde yanlış sonuç verir. Duruş örneğinin tamamı
+hızlandırıcıya sığar, ama o zaman eklemler kişi boyunun büyük kısmı kadar kayar.
+`cpu_from` böyle bir bölümün ilk düğümlerini adlandırır; onlar ve sonuçlarını kullanan
+her şey CPU'da kalır. `compile` bunların sayısını yazar:
+
+```yaml
+compile:
+  cpu_from: ["177", "201", "224"]
+```
+
+Bu bölümün kartın CPU'sunda ne kadar sürdüğü ölçülmedi.
+
 ## Sınırlar
 
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
@@ -241,6 +285,8 @@ Emülasyon kart hakkında doğruyu söyler mi? Aynı kartı kullanan
   boxes_labels`) veya YOLOX yazarlarının ham çıktısı (`format: yolox`, örnek:
   `examples/yolox-nano/gemlift.yaml`) olan tespit modellerini ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` doldurur).
+- Bir de duruş modelleri (`format: boxes_points`) ve segmentasyon modelleri
+  (`segmentation` bölümü); ikisi de tek çıktılı, bkz. 4. bölüm.
 - `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
 
 ## Derlediğimiz modeller

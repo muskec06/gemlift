@@ -51,6 +51,8 @@ class CompileSettings(Strict):
     options: dict[str, str | int | float] = Field(default_factory=dict[str, str | int | float])
     files: dict[str, RemoteFile] = Field(default_factory=dict[str, RemoteFile])
     """Option name -> a file the option points to."""
+    cpu_from: tuple[str, ...] = ()
+    """Names of nodes that stay on the CPU, with all nodes that use their results."""
 
 
 TileCount = Annotated[int, Field(ge=1, le=8)]
@@ -67,9 +69,10 @@ class BoxLimits(Strict):
 class DetectionOutput(Strict):
     """How to read the outputs of a detection model."""
 
-    format: Literal["boxes_labels", "yolox"]
+    format: Literal["boxes_labels", "yolox", "boxes_points"]
     """boxes_labels: two outputs, boxes [n, x1 y1 x2 y2 score] in input pixels and labels [n].
     yolox: the output of the YOLOX authors' models, [1, n, 5 + classes], not decoded.
+    boxes_points: one output [n, x1 y1 x2 y2 score label, then x y score per point], in input pixels.
     """
     nms_iou: float = Field(gt=0, le=1)
     """Boxes of one class that overlap more than this count as one."""
@@ -79,6 +82,18 @@ class DetectionOutput(Strict):
     """For models whose boxes the accelerator picks out itself; without it the vendor file's limits hold."""
     classes: tuple[str, ...] = ()
     """Name of each label, in order."""
+    points: tuple[str, ...] = ()
+    """For boxes_points: name of each point, in order."""
+    lines: tuple[tuple[str, str], ...] = ()
+    """Points to join in drawings, by name."""
+
+    @model_validator(mode="after")
+    def _points_fit(self) -> "DetectionOutput":
+        if (self.format == "boxes_points") != bool(self.points):
+            raise ValueError("points: needed for format boxes_points, and only there")
+        if unknown := sorted({name for line in self.lines for name in line} - set(self.points)):
+            raise ValueError(f"lines: not in points: {', '.join(unknown)}")
+        return self
 
 
 class LabelFile(RemoteFile):
@@ -93,6 +108,13 @@ class ClassificationOutput(Strict):
     output: Literal["logits", "probabilities"]
     """Logits: the model does not end in a softmax."""
     labels: LabelFile | None = None
+
+
+class SegmentationOutput(Strict):
+    """A class for each pixel. One output: the classes [1, 1, h, w], or a score per class [1, n, h, w]."""
+
+    classes: tuple[str, ...] = Field(min_length=2)
+    """Name of each class, in order. The first one is the background."""
 
 
 class ModelInput(Strict):
@@ -135,6 +157,7 @@ class ModelManifest(Strict):
     compile: CompileSettings = CompileSettings()
     detection: DetectionOutput | None = None
     classification: ClassificationOutput | None = None
+    segmentation: SegmentationOutput | None = None
     calibration_set: str | None = None
     test_set: str | None = None
     """Folder of images, or a YAML list of images to download. Relative to the manifest's folder."""
@@ -144,9 +167,14 @@ class ModelManifest(Strict):
         names = [file.filename for file in self.files]
         if len(set(names)) < len(names):
             raise ValueError("source, labels and compile.files must have different file names")
-        for task in ("detection", "classification"):
-            if getattr(self, task) and self.task != task:
-                raise ValueError(f"{task}: only for models with task: {task}")
+        fits = "keypoint" if self.detection and self.detection.points else "detection"
+        for section, task in (
+            ("detection", fits),
+            ("classification", "classification"),
+            ("segmentation", "segmentation"),
+        ):
+            if getattr(self, section) and self.task != task:
+                raise ValueError(f"{section}: only for models with task: {task}")
         shape = self.input.shape
         if (self.calibration_set or self.test_set) and (len(shape) != 4 or shape[0] != 1 or shape[1] not in (1, 3)):
             raise ValueError("calibration_set and test_set need input.shape [1, 1 or 3, height, width]")

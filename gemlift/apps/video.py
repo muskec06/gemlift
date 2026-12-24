@@ -144,8 +144,11 @@ def watch(
     say: "Callable[[str], object]",
     shown: "Callable[[], dict[str, Any]]",
     tiles: Tiles = WHOLE,
+    result: str = RESULT,
 ) -> Summary:
-    """One line of JSON per frame into options.out. `read`: (outputs per tile, frame size) -> what to write about it.
+    """One line of JSON per frame into options.out / result.
+
+    `read`: (outputs per tile, frame size) -> what to write about it.
     `shown`: what else the page draws.
     """
     spec = record["input"]
@@ -170,7 +173,7 @@ def watch(
             page = Page(options.web)
             say(f"watch: http://<address of this computer>:{page.port}/ (Ctrl+C to stop)\n")
         start = time.monotonic()
-        with (options.out / RESULT).open("w", encoding="utf-8", buffering=1) as file:
+        with (options.out / result).open("w", encoding="utf-8", buffering=1) as file:
             file.write(json.dumps({"model": record["name"], "ran_on": ran_on}) + "\n")
             try:
                 for frame, tensors in _chain(first, ready):

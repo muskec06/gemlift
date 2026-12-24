@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Build a .deb with a compiled detection or classification model and the application that uses it. Needs no dpkg."""
+"""Build a .deb with a compiled model and the application that uses it. Needs no dpkg."""
 
 import gzip
 import hashlib
@@ -92,6 +92,7 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     for path in (
         "boxes.py",
         "classes.py",
+        "classmap.py",
         "preprocess.py",
         "tiles.py",
         "apps/__init__.py",
@@ -124,7 +125,7 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         "Maintainer": maintainer,
         "Installed-Size": str(sum(-(-len(content) // 1024) for content in files.values())),
         "Depends": ", ".join(needs),
-        **({"Suggests": "python3-opencv"} if app == "detect" else {}),
+        **({"Suggests": "python3-opencv"} if app != "classify" else {}),
         "Section": "science",
         "Priority": "optional",
         "Description": f"{manifest.name} {manifest.task} for {profile.name}\n"
@@ -152,7 +153,9 @@ def _application(manifest: ModelManifest, models_dir: Path) -> tuple[str, str, d
     if classification := manifest.classification:
         settings = {"logits": classification.output == "logits", "classes": class_names(manifest, models_dir)}
         return "classify", "Says what is on images", settings
-    raise PackageError(f"{manifest.name}: needs the section 'detection' or 'classification'")
+    if segmentation := manifest.segmentation:
+        return "segment", "Says what each pixel of images belongs to", segmentation.model_dump(mode="json")
+    raise PackageError(f"{manifest.name}: needs the section 'detection', 'classification' or 'segmentation'")
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:

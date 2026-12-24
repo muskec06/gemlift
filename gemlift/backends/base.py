@@ -63,6 +63,10 @@ class CompileRequest(Strict):
     files: dict[str, Path]
     """From the manifest's compile section; option name -> value or local file."""
     box_limits: BoxLimits | None = None
+    cpu_from: tuple[str, ...] = ()
+    """Nodes to leave on the CPU, with all that follow them."""
+    output: Literal["boxes_points", "class_map"] | None = None
+    """Says how to compare the answers, for outputs that cannot be recognised by their shape."""
 
 
 class CpuNode(Strict):
@@ -98,6 +102,8 @@ class CompileResult(Strict):
     emulation: tuple[OutputCheck, ...]
     """Per output, the worst of the emulated inputs."""
     detections: DetectionCheck | None
+    same_pixels: float | None = None
+    """For class maps: share of the pixels with the CPU's class, in the worst of the emulated inputs."""
 
 
 class ToolchainError(Exception):

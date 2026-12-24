@@ -2,6 +2,7 @@
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 """Plain view of an ONNX graph, so that only this module touches the onnx package."""
 
+from collections.abc import Sequence
 from contextlib import suppress
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -75,6 +76,25 @@ class Graph:
     """Without Constant nodes, in file order."""
     opset: int
     """Version of the standard ONNX operators."""
+
+
+def following(path: Path, names: Sequence[str]) -> list[str]:
+    """These nodes and all that use their results, in file order. The names must be unique: they go to a compiler."""
+    try:
+        nodes = onnx.ModelProto.FromString(path.read_bytes()).graph.node
+    except (OSError, DecodeError) as exc:
+        raise GraphError(f"{path}: not a readable ONNX model") from exc
+    if unknown := sorted(set(names) - {node.name for node in nodes}):
+        raise GraphError(f"no node is called {', '.join(unknown)}")
+    found: list[str] = []
+    results: set[str] = set()
+    for node in nodes:  # in a valid file each node comes after those it uses
+        if node.name in names or results & set(node.input):
+            if not node.name:
+                raise GraphError(f"a node that follows has no name ({node.op_type})")
+            found.append(node.name)
+            results |= set(node.output)
+    return found
 
 
 def read_graph(path: Path) -> Graph:

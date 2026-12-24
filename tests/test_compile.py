@@ -24,6 +24,7 @@ from gemlift.cli import _compile_text, app
 from gemlift.compile import Compiled, compile_manifest
 from gemlift.deploy import code_archive
 from gemlift.model import fetch_model, load_manifest
+from gemlift.model.graph import following
 from gemlift.model.manifest import BoxLimits
 
 runner = CliRunner()
@@ -396,3 +397,38 @@ def test_real_compile_with_images(manifest: Path, real_vendor: Path) -> None:
         get_backend("tidl").predict(path.parent, "x", place, manifest.parent / "in", target, real_vendor)
         results.append(numpy.load(target / "a.0.npy"))
     assert numpy.abs(results[0] - results[1]).max() < 0.05
+
+
+def test_nodes_kept_on_the_cpu(manifest: Path, tmp_path: Path) -> None:
+    source = manifest.parent / "small.onnx"
+    model = onnx.load(str(source))
+    first, last = (node.name for node in model.graph.node)
+    assert following(source, [first]) == [first, last]
+    assert following(source, [last]) == [last]
+    asked = request(manifest, model=source, cpu_from=[last])
+    assert compiler.options(asked)["deny_list:layer_name"] == last
+    with pytest.raises(ToolchainError, match=r"compile\.cpu_from: no node is called head"):
+        compiler.options(request(manifest, model=source, cpu_from=["head"]))
+    with pytest.raises(ToolchainError, match="not both"):
+        compiler.options(request(manifest, model=source, cpu_from=[last], options={"deny_list:layer_name": last}))
+    row = f"| Node | Node Name | Reason |\n| Softmax | {last} | Node {last} added as specified in deny list |\n"
+    assert compiler.cpu_nodes(row)[0].reason == "as the manifest asks"
+
+
+def test_people_are_matched_by_their_joints_too() -> None:
+    def person(shift: float) -> list[Any]:
+        joints = [value for x in (10, 20, 30) for value in (x, 50 + shift, 0.9)]
+        return [numpy.array([[[[0, 0, 40, 100, 0.9, 0, *joints]]]], dtype="float32")]
+
+    near, far = worker.compare_detections([(person(0), person(4))], "boxes_points"), person(8)
+    assert near == {"cpu": 1, "cpu_found": 1, "emulated": 1, "emulated_found": 1}
+    found = worker.compare_detections([(person(0), far)], "boxes_points")
+    assert found == {"cpu": 1, "cpu_found": 0, "emulated": 1, "emulated_found": 0}
+
+
+def test_share_of_same_pixels() -> None:
+    classes = numpy.array([[[[0, 1], [2, 2]]]])
+    other = numpy.array([[[[0, 1], [2, 0]]]])
+    assert worker.same_pixels([([classes], [classes]), ([classes], [other])]) == 0.75
+    scores = numpy.concatenate([classes == n for n in range(3)], axis=1).astype("float32")
+    assert worker.same_pixels([([scores], [scores])]) == 1.0

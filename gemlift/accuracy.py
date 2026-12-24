@@ -24,6 +24,10 @@ RECALL_POINTS = np.linspace(0, 1, 101)
 MAX_BOXES = 100
 MAX_BOXES_CROWDED = 1000
 """COCO's limit would make a full score impossible where an image has more objects than that."""
+MAX_PEOPLE = 20
+"""COCO's limit per image for people with joints."""
+JOINT_SIGMAS = (26, 25, 25, 35, 35, 79, 79, 72, 72, 62, 62, 107, 107, 87, 87, 89, 89)
+"""COCO's 17 joints in COCO's order: how far apart people place each one, in thousandths of the person's size."""
 
 
 class LabelError(Exception):
@@ -34,6 +38,13 @@ class Truth(NamedTuple):
     box: Box
     crowd: bool
     """A group drawn as one box: finding it is neither right nor wrong."""
+    points: tuple[tuple[float, float, int], ...] = ()
+    """x, y and COCO's 0 not labelled, 1 hidden, 2 visible."""
+    area: float = 0
+
+    @property
+    def without_points(self) -> bool:
+        return self.crowd or not any(seen for _, _, seen in self.points)
 
 
 class Labels(NamedTuple):
@@ -60,7 +71,9 @@ def read_coco(path: Path, member: str | None, images: Sequence[str]) -> Labels:
         if note["image_id"] in entries:
             x, y, width, height = note["bbox"]
             box = Box(x, y, x + width, y + height, label[note["category_id"]])
-            truths[entries[note["image_id"]]["file_name"]].append(Truth(box, bool(note.get("iscrowd", 0))))
+            points = tuple(zip(*[iter(note.get("keypoints", ()))] * 3, strict=True))
+            truth = Truth(box, bool(note.get("iscrowd", 0)), points, note.get("area", 0))
+            truths[entries[note["image_id"]]["file_name"]].append(truth)
     return Labels(truths, {e["file_name"]: (e["width"], e["height"]) for e in entries.values()})
 
 
@@ -114,42 +127,81 @@ def _yolo_box(file: Path, line: str, width: int, height: int, classes: int) -> T
     return Truth(box, crowd=False)
 
 
-def evaluate(found: Mapping[str, Sequence[Found]], truths: Mapping[str, Sequence[Truth]]) -> dict[str, float]:
-    """map_50 and map_50_95: mean over classes that occur in `truths`. Both mappings have the same images."""
+def evaluate(
+    found: Mapping[str, Sequence[Found]], truths: Mapping[str, Sequence[Truth]], points: bool = False
+) -> dict[str, float]:
+    """map_50 and map_50_95: mean over classes that occur in `truths`. Both mappings have the same images.
+
+    `points`: judge joints instead of boxes, by COCO's object keypoint similarity
+    (pycocotools, keypoints, all areas): pose_map_50 and pose_map_50_95.
+    """
     if set(found) != set(truths):
         raise LabelError("found and labelled images differ")
     images = sorted(truths)
-    classes = sorted({truth.box.label for name in images for truth in truths[name] if not truth.crowd})
+    classes = sorted({truth.box.label for name in images for truth in truths[name] if not _ignored(truth, points)})
     if not classes:
         raise LabelError("no labelled objects in these images")
-    precision = np.array([_class_precision(label, images, found, truths) for label in classes])
-    return {"map_50": float(precision[:, 0].mean()), "map_50_95": float(precision.mean())}
+    precision = np.array([_class_precision(label, images, found, truths, points) for label in classes])
+    name = "pose_map" if points else "map"
+    return {f"{name}_50": float(precision[:, 0].mean()), f"{name}_50_95": float(precision.mean())}
+
+
+def _ignored(truth: Truth, points: bool) -> bool:
+    return truth.without_points if points else truth.crowd
 
 
 def _class_precision(
-    label: int, images: Sequence[str], found: Mapping[str, Sequence[Found]], truths: Mapping[str, Sequence[Truth]]
+    label: int,
+    images: Sequence[str],
+    found: Mapping[str, Sequence[Found]],
+    truths: Mapping[str, Sequence[Truth]],
+    points: bool,
 ) -> list[float]:
     """Average precision of one class per IoU level."""
     most = max(sum(item.box.label == label and not item.crowd for item in truths[name]) for name in images)
-    limit = MAX_BOXES if most <= MAX_BOXES else MAX_BOXES_CROWDED
+    limit = MAX_PEOPLE if points else MAX_BOXES if most <= MAX_BOXES else MAX_BOXES_CROWDED
     scores: list[float] = []
     hits: dict[float, list[bool | None]] = defaultdict(list)
     objects = 0
     for name in images:
         mine = sorted((item for item in found[name] if item.box.label == label), key=lambda item: -item.score)
         mine = mine[:limit]
-        real = sorted((item for item in truths[name] if item.box.label == label), key=lambda item: item.crowd)
-        objects += sum(not item.crowd for item in real)
+        real = sorted(
+            (item for item in truths[name] if item.box.label == label), key=lambda item: _ignored(item, points)
+        )
+        ignored, crowd = [_ignored(item, points) for item in real], [item.crowd for item in real]
+        objects += ignored.count(False)
         scores += [item.score for item in mine]
-        matrix = overlaps([m.box for m in mine], [r.box for r in real], [r.crowd for r in real])
+        matrix = _joints_alike(mine, real) if points else overlaps([m.box for m in mine], [r.box for r in real], crowd)
         for level in IOU_LEVELS:
-            hits[level] += _match(matrix, [r.crowd for r in real], level)
+            hits[level] += _match(matrix, ignored, crowd, level)
     order: list[int] = np.argsort(-np.array(scores), kind="stable").tolist()
     return [_average_precision([hits[level][index] for index in order], objects) for level in IOU_LEVELS]
 
 
-def _match(matrix: Any, crowd: Sequence[bool], level: float) -> list[bool | None]:
-    """Per box, best first: right, wrong, or None if it does not count (inside a crowd)."""
+def _joints_alike(found: Sequence[Found], real: Sequence[Truth]) -> Any:
+    """COCO's similarity, 0 to 1: how near the joints are, for the size of the person and the kind of joint."""
+    matrix = np.zeros((len(found), len(real)))
+    spread = (2 * np.array(JOINT_SIGMAS) / 1000) ** 2
+    for column, truth in enumerate(real):
+        for row, item in enumerate(found):
+            if len(item.points) != len(JOINT_SIGMAS) or len(truth.points) != len(JOINT_SIGMAS):
+                raise LabelError("accuracy of points: only for COCO's 17 joints of a person")
+            mine, labelled = np.array(item.points)[:, :2], np.array(truth.points, dtype="float64")
+            seen = labelled[:, 2] > 0
+            if seen.any():
+                off = mine - labelled[:, :2]
+            else:  # as pycocotools: how far outside of three times the box
+                x1, y1, x2, y2 = truth.box[:4]
+                low, high = np.array([2 * x1 - x2, 2 * y1 - y2]), np.array([2 * x2 - x1, 2 * y2 - y1])
+                off, seen = np.maximum(0, low - mine) + np.maximum(0, mine - high), np.ones_like(seen)
+            error = (off**2).sum(axis=1) / spread / (truth.area + np.spacing(1)) / 2
+            matrix[row, column] = np.exp(-error[seen]).mean()
+    return matrix
+
+
+def _match(matrix: Any, ignored: Sequence[bool], crowd: Sequence[bool], level: float) -> list[bool | None]:
+    """Per box, best first: right, wrong, or None if it does not count (inside a crowd, no joints labelled)."""
     taken: set[int] = set()
     result: list[bool | None] = []
     for row in matrix:
@@ -157,13 +209,13 @@ def _match(matrix: Any, crowd: Sequence[bool], level: float) -> list[bool | None
         for index, overlap in enumerate(row):
             if index in taken and not crowd[index]:
                 continue
-            if best >= 0 and not crowd[best] and crowd[index]:
-                break  # crowds come last and never beat a real object
+            if best >= 0 and not ignored[best] and ignored[index]:
+                break  # these come last and never beat a real object
             if overlap >= best_overlap:
                 best, best_overlap = index, overlap
         if best >= 0:
             taken.add(best)
-        result.append(None if best >= 0 and crowd[best] else best >= 0)
+        result.append(None if best >= 0 and ignored[best] else best >= 0)
     return result
 
 

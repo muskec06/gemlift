@@ -3,6 +3,7 @@
 import io
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -251,6 +252,42 @@ def test_the_application_for_classes(tmp_path: Path, artifact: Path) -> None:
     assert (done.returncode, "3 names, the model gives 2 scores" in done.stderr) == (1, True)
 
 
+def test_the_application_for_regions(tmp_path: Path, artifact: Path) -> None:
+    manifest = load_manifest(ROOT / "examples" / "deeplabv3plus-mobilenetv2" / "gemlift.yaml")
+    record = json.loads((artifact / "artifact.json").read_text())
+    record |= {part: getattr(manifest, part).model_dump(mode="json") for part in ("input", "preprocessing")}
+    write_record(artifact, {**record, "name": manifest.name, "model_sha256": manifest.source.sha256})
+    package = build(manifest, artifact, "1.0.0", OWNER, tmp_path, MODELS)
+    if shutil.which("dpkg-deb") is None:
+        pytest.skip("needs dpkg-deb")
+    subprocess.run(["dpkg-deb", "--extract", str(package), str(tmp_path / "root")], check=True)
+    (tmp_path / "runtime").mkdir()
+    half = "numpy.repeat([[[[15, 0]]]], 256, axis=3).repeat(512, axis=2)"  # a person fills the left half
+    runtime = re.sub(r"\[numpy\.array.*\]", f"[{half}]", RUNTIME)
+    (tmp_path / "runtime" / "onnxruntime.py").write_text(runtime)
+    (tmp_path / "runtime" / "cv2.py").write_text(CV2)
+    Image.new("RGB", (832, 416)).save(tmp_path / "street.png")
+    base = tmp_path / "root/usr/lib/gemlift-deeplabv3plus-mobilenetv2"
+    command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base), "--out", "result"]
+    environment = {**os.environ, "PYTHONPATH": str(tmp_path / "runtime")}
+
+    def start(*arguments: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([*command, *arguments], cwd=tmp_path, env=environment, capture_output=True, text=True)
+
+    done = start("street.png", "--draw", "--maps")
+    assert "\nstreet.png: person 50.0%\n" in done.stdout, done.stderr
+    result = json.loads((tmp_path / "result" / "segments.json").read_text())
+    assert result["images"] == [{"file": "street.png", "shares": {"person": 0.5}}]
+    classes = Image.open(tmp_path / "result" / "street.map.png")
+    assert (classes.size, classes.getpixel((415, 0)), classes.getpixel((416, 0))) == ((832, 416), 15, 0)
+    assert (tmp_path / "result" / "street.classes.png").is_file()
+    done = start("street.mp4")
+    assert "\n6 frames, " in done.stdout, done.stderr
+    entry = json.loads((tmp_path / "result" / "segments.jsonl").read_text().splitlines()[6])
+    assert entry == {"frame": 5, "seconds": 2.5, "shares": {"person": 0.5}}
+    assert "are for images" in start("street.mp4", "--draw").stderr
+
+
 def test_refusals(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> None:
     for version, owner, message in (
         ("v1", OWNER, "version"),
@@ -273,7 +310,7 @@ picture = cv2.imread(glob.glob("images/*")[0])
 video = cv2.VideoWriter("street.avi", cv2.VideoWriter_fourcc(*"MJPG"), 5, picture.shape[1::-1])
 for _ in range(3): video.write(picture)
 video.release()'
-PACKAGE street.avi --tiles 2x1 --count all=0,0,1,0,1,1,0,1 --out result
+PACKAGE street.avi MORE --out result
 """
 CLEAN = """
 set -e
@@ -291,7 +328,9 @@ echo REMOVED
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("name", ["yolox-nano-lite", "mobilenet-v2"])
+@pytest.mark.parametrize(
+    "name", ["yolox-nano-lite", "yolox-pose-tiny-lite", "deeplabv3plus-mobilenetv2", "mobilenet-v2"]
+)
 def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     """apt install, use, apt remove in ubuntu:22.04, with the vendor's PC runtime in host emulation."""
     manifest = load_manifest(ROOT / "examples" / name / "gemlift.yaml")
@@ -314,7 +353,8 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     (tmp_path / "images").mkdir()
     shutil.copy(images[0], tmp_path / "images")
     unpacked = toolchain.unpack(toolchain.vendor_set(), vendor)
-    clean = CLEAN.replace("VIDEO", VIDEO if manifest.detection else "").replace("PACKAGE", f"gemlift-{name}")
+    clean = CLEAN.replace("VIDEO", VIDEO if name != "mobilenet-v2" else "").replace("PACKAGE", f"gemlift-{name}")
+    clean = clean.replace("MORE", "--tiles 2x1 --count all=0,0,1,0,1,1,0,1" if manifest.detection else "")
     command = ["docker", "run", "--rm", "--network", "host", "--shm-size", "2g", "-v", f"{tmp_path}:/work"]
     command += ["-v", f"{unpacked}:/vendor:ro", "-e", "http_proxy", "-e", "https_proxy"]
     done = subprocess.run(
@@ -325,8 +365,13 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
     assert done.stdout.startswith("ran on: emulation\n")
     assert done.stdout.endswith("REMOVED\n")
-    if manifest.detection:
+    file, field = {
+        "detection": ("detections.json", "objects"),
+        "keypoint": ("detections.json", "objects"),
+        "segmentation": ("segments.json", "shares"),
+        "classification": ("classes.json", "classes"),
+    }[manifest.task]
+    if name != "mobilenet-v2":
         assert "\n3 frames, " in done.stdout
-        assert len((tmp_path / "result" / "detections.jsonl").read_text().splitlines()) == 4
-    file, field = ("detections.json", "objects") if manifest.detection else ("classes.json", "classes")
+        assert len((tmp_path / "result" / f"{file}l").read_text().splitlines()) == 4
     assert json.loads((tmp_path / "result" / file).read_text())["images"][0][field]

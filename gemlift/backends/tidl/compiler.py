@@ -10,6 +10,7 @@ from typing import Any
 
 from gemlift.backends.base import CompileRequest, CompileResult, CpuNode, OutputCheck, ToolchainError
 from gemlift.backends.tidl.toolchain import PREPROCESS, WORKER, image_tag, run_worker, vendor_set
+from gemlift.model.graph import GraphError, following
 from gemlift.model.manifest import BoxLimits
 
 CALIBRATION_ITERATIONS = 10
@@ -17,6 +18,8 @@ COLOR = re.compile(r"\x1b\[[0-9;]*m")
 CPU_ROW = re.compile(r"^\| *(\w+) *\| *(\S+) *\| *(.+?) *\|$", re.MULTILINE)
 RESERVED = {"tidl_tools_path", "artifacts_folder", "advanced_options:calibration_frames"}
 BOX_FILE = "object_detection:meta_layers_names_list"
+DENIED = "deny_list:layer_name"
+DENIED_REASON = "as specified in deny list"
 CPU_TABLE = re.compile(r"^\| *Node *\| *Node Name *\| *Reason *\|$", re.MULTILINE)
 
 
@@ -24,6 +27,9 @@ def options(request: CompileRequest) -> dict[str, Any]:
     """Provider options, names as in the vendor's examples/osrt_python/README.md."""
     if reserved := sorted(RESERVED & {*request.options, *request.files}):
         raise ToolchainError(f"compile options set by gemlift itself: {', '.join(reserved)}")
+    if request.cpu_from and DENIED in request.options:
+        raise ToolchainError(f"set compile.cpu_from or compile.options '{DENIED}', not both")
+    kept = {DENIED: ", ".join(_following(request))} if request.cpu_from else {}
     return {
         "tensor_bits": 8,
         "accuracy_level": 1,
@@ -32,9 +38,17 @@ def options(request: CompileRequest) -> dict[str, Any]:
         "advanced_options:add_data_convert_ops": 3,
         "advanced_options:calibration_iterations": CALIBRATION_ITERATIONS,
         **request.options,
+        **kept,
         **{name: _inside(path) for name, path in request.files.items()},
         "advanced_options:calibration_frames": len(request.images) or request.random_calibration,
     }
+
+
+def _following(request: CompileRequest) -> list[str]:
+    try:
+        return following(request.model, request.cpu_from)
+    except GraphError as exc:
+        raise ToolchainError(f"compile.cpu_from: {exc}") from exc
 
 
 def with_limits(text: str, limits: BoxLimits) -> str:
@@ -55,8 +69,10 @@ def _inside(path: Path) -> str:
 def compile_key(request: CompileRequest) -> dict[str, Any]:
     vendor = vendor_set()
     limits = {"box_limits": request.box_limits.model_dump()} if request.box_limits else {}
+    output = {"output": request.output} if request.output else {}
     return {
         **limits,
+        **output,
         "backend": "tidl",
         "release": vendor.list.release,
         "vendor": vendor.hashes,
@@ -73,6 +89,7 @@ def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Pat
         "random_calibration": request.random_calibration,
         "preprocessing": request.preprocessing.model_dump(),
         "images": [image.name for image in request.images],
+        "output": request.output,
     }
     arguments = json.dumps(config)
     mounts = {"/model.onnx": (request.model, False), "/out": (out, True)}
@@ -94,6 +111,7 @@ def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Pat
         cpu_nodes=cpu_nodes(log.read_text(encoding="utf-8")),
         emulated_inputs=emulation["inputs"],
         detections=emulation["detections"],
+        same_pixels=emulation.get("same_pixels"),
         emulation=tuple(OutputCheck(**output) for output in emulation["outputs"]),
     )
 
@@ -105,4 +123,7 @@ def cpu_nodes(log: str) -> tuple[CpuNode, ...]:
     if header is None:
         return ()
     rows = CPU_ROW.findall(text[header.end() :].partition("=====")[0])
-    return tuple(CpuNode(op=op, name=name, reason=reason) for op, name, reason in rows)
+    asked = "as the manifest asks"
+    return tuple(
+        CpuNode(op=op, name=name, reason=asked if DENIED_REASON in reason else reason) for op, name, reason in rows
+    )

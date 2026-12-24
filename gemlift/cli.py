@@ -6,6 +6,7 @@ import json
 import re
 import signal
 import sys
+from collections import Counter
 from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
@@ -46,10 +47,12 @@ from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
-from gemlift.scoring import load_test, run_on_pc, score_boxes_on_pc, score_outputs, tile_outputs, tiles_of, with_tiles
+from gemlift.scoring import load_test, run_on_pc, score_on_pc, score_outputs, tile_outputs, tiles_of, with_tiles
 from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
+MANY_NODES = 5
+"""More nodes left on the CPU for the same reason are counted, not listed."""
 """Below this `compile` warns (D-046)."""
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
@@ -183,11 +186,11 @@ def run_command(
 
 @app.command("try")
 def try_command(
-    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; its section detection or classification is used."),
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; its section on the output is used."),
     folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
     image: list[Path] = typer.Option(..., help="Image, or folder of images; repeat for more."),
     place: Place = typer.Option(Place.emulation, "--on", help="On this PC: emulation or cpu (needs Docker); or board."),
-    draw: bool = typer.Option(False, "--draw", help="Detection: also save copies of the images with the boxes."),
+    draw: bool = typer.Option(False, "--draw", help="Also save copies of the images with what was found."),
     min_score: float = typer.Option(0.3, help="Detection: leave out boxes below this."),
     tiles: str | None = typer.Option(
         None, help="Detection: cut images into tiles, such as 2x1. Default: the manifest's."
@@ -199,7 +202,7 @@ def try_command(
     vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
     out: Path = typer.Option(Path("out"), help="Outputs go to a new folder in here."),
 ) -> None:
-    """Show what a compiled model says about images: objects or classes, by name."""
+    """Show what a compiled model says about images: objects, classes or regions, by name."""
     target = _new_folder(out, folder)
     try:
         model = with_tiles(load_manifest(manifest), tiles)
@@ -272,7 +275,7 @@ def accuracy_command(
     vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
     out: Path = typer.Option(Path("out"), help="Outputs and report go to a new folder in here."),
 ) -> None:
-    """Accuracy on the manifest's labelled test set: mAP for detection, top-1 and top-5 for classification."""
+    """Accuracy on the manifest's labelled test set: mAP for boxes or joints, top-1 and top-5, or mean IoU."""
     target = _new_folder(out, folder)
     try:
         test = load_test(manifest, folder, models_dir, tiles)
@@ -324,13 +327,15 @@ def _tune_measure(
     if source and manifest.task == "classification":
         counted = image_paths(source, models_dir)
         return lambda folder: score_agreement(folder, counted, vendor_dir)
-    if manifest.detection and manifest.test_set:
+    if (manifest.detection or manifest.segmentation) and manifest.test_set:
         images_of_set = image_paths(labelled := path.parent / manifest.test_set, models_dir)
         if labelled.is_dir():
+            if manifest.detection is None or manifest.detection.points:
+                raise LabelError(f"{labelled}: this needs a list of images with COCO labels")
             read_yolo(labelled, images_of_set, len(manifest.detection.classes))
         else:
             label_file(labelled, models_dir)
-        return lambda folder: score_boxes_on_pc(path, models_dir, vendor_dir, folder)
+        return lambda folder: score_on_pc(path, models_dir, vendor_dir, folder)
     return None
 
 
@@ -465,13 +470,18 @@ def _compile_text(done: Compiled) -> str:
         f"{result.offloaded} of {result.nodes} nodes for the accelerator, {on_cpu} on the CPU "
         f"(subgraphs: {result.subgraphs})",
     ]
-    lines += [f"  cpu  {node.op} {node.name}: {node.reason}" for node in result.cpu_nodes]
+    reasons = Counter(node.reason for node in result.cpu_nodes)
+    lines += [f"  cpu  {count} nodes: {reason}" for reason, count in reasons.items() if count > MANY_NODES]
+    single = [node for node in result.cpu_nodes if reasons[node.reason] <= MANY_NODES]
+    lines += [f"  cpu  {node.op} {node.name}: {node.reason}" for node in single]
     if result.offloaded == 0:
         lines.append("warning: nothing runs on the accelerator; this model will be as slow as without it")
     lines.append(f"emulation on this PC against CPU, {result.emulated_inputs} inputs:")
     if boxes := result.detections:
         lines.append(f"  {boxes.cpu_found} of {boxes.cpu} confident CPU boxes also in emulation")
         lines.append(f"  {boxes.emulated_found} of {boxes.emulated} confident emulation boxes also on the CPU")
+    elif result.same_pixels is not None:
+        lines.append(f"  same class for {result.same_pixels:.1%} of the pixels in the worst of them")
     else:
         for output in result.emulation:
             value = f"lowest correlation {output.correlation}" if output.same_shape else "different shape"

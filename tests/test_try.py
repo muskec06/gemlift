@@ -73,3 +73,30 @@ def test_outputs_that_do_not_fit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     code, text = attempt(tmp_path, monkeypatch, "mobilenet-v2", [np.zeros((1, 3, 8, 8))])
     assert code == 1
     assert "expected one output with one score per class, got [[1, 3, 8, 8]]" in text
+
+
+def test_joints(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    joints = [value for number in range(17) for value in (20 + 5 * number, 50, 0.9 if number < 7 else 0.1)]
+    row = np.array([[[[0, 0, 208, 208, 0.9, 0, *joints]]]], dtype="float32")
+    code, text = attempt(tmp_path, monkeypatch, "yolox-pose-tiny-lite", [row], "--draw")
+    assert code == 0, text
+    assert "\na.png: person 0.90\n" in text
+    image = Image.open(next((tmp_path / "out").rglob("0000-a.boxes.png")))
+    # Joints 5 and 6, the shoulders, at twice the input's 45 and 50; joint 7 is unsure and not drawn.
+    assert [image.getpixel((x, 100)) for x in (90, 95, 110, 125)] == [
+        (255, 255, 0),
+        (0, 200, 255),
+        (0, 0, 0),
+        (0, 0, 0),
+    ]
+
+
+def test_regions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    classes = np.zeros((1, 1, 512, 512), dtype="int64")
+    classes[..., :256] = 15
+    code, text = attempt(tmp_path, monkeypatch, "deeplabv3plus-mobilenetv2", [classes], "--draw")
+    assert code == 0, text
+    assert "\na.png: person 50.0%\n" in text
+    image = Image.open(next((tmp_path / "out").rglob("0000-a.boxes.png")))
+    assert image.getpixel((400, 400)) != (0, 0, 0)
+    assert image.getpixel((500, 400)) == (0, 0, 0)

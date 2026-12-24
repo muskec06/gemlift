@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any, Literal, NamedTuple
 
 from gemlift import __version__
 from gemlift.backends import Backend, CompileRequest, ToolchainError, get_backend
@@ -53,6 +53,8 @@ def compile_manifest(
         options=manifest.compile.options,
         files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
         box_limits=manifest.detection.accelerator if manifest.detection else None,
+        cpu_from=manifest.compile.cpu_from,
+        output=_output_kind(manifest),
     )
     toolchain = backend.compile_key(request)
     inputs = {
@@ -91,6 +93,12 @@ def compile_manifest(
     write_record(work, record)
     work.rename(folder)
     return Compiled(folder, read_record(folder), reused=False)
+
+
+def _output_kind(manifest: ModelManifest) -> Literal["boxes_points", "class_map"] | None:
+    if manifest.segmentation:
+        return "class_map"
+    return "boxes_points" if manifest.detection and manifest.detection.points else None
 
 
 def current_commit() -> str | None:

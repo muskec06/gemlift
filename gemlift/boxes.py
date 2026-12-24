@@ -21,9 +21,19 @@ class Box(NamedTuple):
     label: int
 
 
+class Point(NamedTuple):
+    """In pixels of the original image."""
+
+    x: float
+    y: float
+    score: float
+
+
 class Found(NamedTuple):
     box: Box
     score: float
+    points: tuple[Point, ...] = ()
+    """Such as the joints of a person, in the model's order."""
 
 
 def read_boxes(
@@ -41,13 +51,18 @@ def read_boxes(
     suppressed here for every layout: the accelerator may have done it already,
     then it changes little.
     """
-    rows = _yolox(outputs, shape) if layout == "yolox" else _boxes_labels(outputs)
+    readers = {"yolox": lambda: _yolox(outputs, shape), "boxes_points": lambda: _boxes_points(outputs)}
+    rows = readers.get(layout, lambda: _boxes_labels(outputs))()
     scale_x, scale_y = shape[3] / size[0], shape[2] / size[1]
     if letterbox:
         scale_x = scale_y = min(scale_x, scale_y)
     found = [
-        Found(Box(x1 / scale_x, y1 / scale_y, x2 / scale_x, y2 / scale_y, int(label)), score)
-        for x1, y1, x2, y2, score, label in rows
+        Found(
+            Box(x1 / scale_x, y1 / scale_y, x2 / scale_x, y2 / scale_y, int(label)),
+            score,
+            tuple(Point(x / scale_x, y / scale_y, sure) for x, y, sure in zip(*[iter(points)] * 3, strict=True)),
+        )
+        for x1, y1, x2, y2, score, label, *points in rows
         if score >= min_score  # before suppress(): a worse box never removes a better one
     ]
     return suppress(found, nms_iou)
@@ -61,6 +76,15 @@ def _boxes_labels(outputs: Sequence[Any]) -> list[list[float]]:
         raise ValueError(f"outputs are not boxes [n, 5] and labels [n]: {[list(o.shape) for o in outputs]}")
     rows = zip(outputs[0].tolist(), outputs[1].ravel().tolist(), strict=True)
     return [[*row, label] for row, label in rows if row[4] > 0 and label >= 0]  # unused rows are filled with -1
+
+
+def _boxes_points(outputs: Sequence[Any]) -> list[list[float]]:
+    """From "[1, 1, n, x1 y1 x2 y2 score label and x y score per point]" in input pixels, with or without the ones."""
+    columns = outputs[0].shape[-1] if len(outputs) == 1 and outputs[0].ndim >= 2 else 0
+    if columns < 9 or columns % 3 or outputs[0].size != columns * outputs[0].shape[-2]:
+        raise ValueError(f"output is not boxes with points [n, 6 + 3 per point]: {[list(o.shape) for o in outputs]}")
+    rows = outputs[0].reshape(-1, columns).tolist()
+    return [row for row in rows if row[4] > 0 and row[5] >= 0]
 
 
 def _yolox(outputs: Sequence[Any], shape: Sequence[int]) -> list[list[float]]:

@@ -13,7 +13,7 @@ from typing import Any
 
 import numpy as np
 
-from gemlift.boxes import Box, Found, overlaps, read_boxes, suppress
+from gemlift.boxes import Box, Found, Point, overlaps, read_boxes, suppress
 
 OVERLAP = 0.05
 """Share of a tile that its neighbour sees too."""
@@ -88,7 +88,8 @@ def _moved(item: Found, x1: int, y1: int, x2: int, y2: int) -> Found:
     box, width, height = item.box, x2 - x1, y2 - y1
     left, right = (min(max(x, 0), width) + x1 for x in (box.x1, box.x2))
     top, bottom = (min(max(y, 0), height) + y1 for y in (box.y1, box.y2))
-    return Found(Box(left, top, right, bottom, box.label), item.score)
+    points = tuple(Point(point.x + x1, point.y + y1, point.score) for point in item.points)
+    return Found(Box(left, top, right, bottom, box.label), item.score, points)
 
 
 def _join_all(parts: "list[tuple[list[Found], Region]]", axis: int) -> "tuple[list[Found], Region]":
@@ -130,12 +131,15 @@ def _join(a: "list[Found]", place_a: Region, b: "list[Found]", place_b: Region, 
         taken.add(i)
         used.add(j)
         x, y = a[i].box, b[j].box
+        points = a[i].points
         cut_a, cut_b = x[axis + 2] >= high - margin, y[axis] <= low + margin
         if cut_a and cut_b:
             x = Box(min(x.x1, y.x1), min(x.y1, y.y1), max(x.x2, y.x2), max(x.y2, y.y2), x.label)
+            both = zip(a[i].points, b[j].points, strict=True)
+            points = tuple(max(pair, key=lambda point: point.score) for pair in both)
         elif cut_a:
-            x = y
-        joined[i] = Found(x, max(a[i].score, b[j].score))
+            x, points = y, b[j].points
+        joined[i] = Found(x, max(a[i].score, b[j].score), points)
     return joined + [item for index, item in enumerate(b) if index not in used]
 
 
