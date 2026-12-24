@@ -30,3 +30,10 @@
 - Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml` (about 1 minute).
 - Decision: D-052, D-053. The owner said not to send the upstream patches for now.
 - Open/problem: artifacts compiled before get a new key.
+
+### phase-3/02 agreement for classification — done (this commit)
+- What exists: gemlift/agreement.py (`measure_agreement`), command `agreement`; `compile` warns when no node is on the accelerator.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 88 and 97 of 100.
+- Decision: D-054.
+- Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.

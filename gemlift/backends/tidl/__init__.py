@@ -22,6 +22,14 @@ class TidlBackend:
     compile_key = staticmethod(compile_key)
     compile = staticmethod(compile_model)
 
+    @property
+    def settings_to_try(self) -> dict[str, dict[str, str | int | float]]:
+        return {
+            "8 bit, one scale per layer": {},
+            "8 bit, one scale per channel": {"advanced_options:quantization_scale_type": 4},
+            "16 bit": {"tensor_bits": 16},
+        }
+
     def board_runtime(self) -> Path:
         return Path(__file__).with_name("board_runtime.py")
 

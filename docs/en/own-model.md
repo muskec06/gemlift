@@ -41,7 +41,14 @@ The first two had random weights, so only the offload counts.
 
 ## 1. Describe it
 
-Copy `examples/yolox-nano/gemlift.yaml` to a folder of your own and change:
+```bash
+uv run gemlift model init model.onnx --images photos --folder my-model
+```
+
+writes `my-model/gemlift.yaml`. It reads the input and the SHA256 from the file and
+asks what the file does not say: the task, the pixel values used in training and
+the license. An `https://` address works too. `photos` is a folder with typical
+images. The fields, to check or change:
 
 | Field | Meaning |
 | --- | --- |
@@ -121,6 +128,13 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 ```
 
 Take 100 images or more: on ten, the worst setting looked better than the second.
+
+`tune` tries the three on your model and prints the lines for `gemlift.yaml`; allow
+three times the time of `compile`:
+
+```bash
+uv run gemlift tune examples/mobilenet-v2/gemlift.yaml
+```
 
 If they do not help, take a variant trained for accelerators, here YOLOX-nano-lite:
 82 of 83 confident boxes are kept.

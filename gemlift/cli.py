@@ -3,6 +3,7 @@
 """Command line entry point."""
 
 import json
+import re
 import signal
 import sys
 from collections.abc import Callable
@@ -10,6 +11,7 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import NoReturn
+from urllib.parse import unquote, urlparse
 
 import typer
 
@@ -29,7 +31,9 @@ from gemlift.baseline import (
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
+from gemlift.download import download
 from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
+from gemlift.model.create import CreateError, Pixels, build_manifest, default_name, is_url, manifest_text
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import Graph, GraphError, input_problems, read_graph
 from gemlift.model.images import digest, fetch_images, image_paths
@@ -42,6 +46,7 @@ from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
 from gemlift.scoring import load_test, run_on_pc, score_outputs
+from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
 """Below this `compile` warns (D-046)."""
@@ -261,6 +266,42 @@ def agreement_command(
         typer.echo("note: under 100 images the numbers can mislead")
 
 
+@app.command("tune")
+def tune_command(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; needs a calibration_set."),
+    images: Path | None = typer.Option(
+        None, help="Classification: folder or list of images to count answers on. Default: the test_set."
+    ),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and images."),
+    vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
+    artifacts_dir: Path = typer.Option(Path("artifacts"), help="Output folder."),
+) -> None:
+    """Compile with several settings and show which one keeps the CPU's answers best, in emulation on this PC."""
+    try:
+        model = load_manifest(manifest)
+        _checked_graph(manifest, model, models_dir)
+        if model.calibration_set is None:
+            raise SchemaError(manifest, ["calibration_set: not set; tune needs typical images"])
+        calibration = image_paths(manifest.parent / model.calibration_set, models_dir)
+        source = images or (manifest.parent / model.test_set if model.test_set else None)
+        counted = image_paths(source, models_dir) if source and model.task == "classification" else []
+        trials: list[Trial] = []
+        for trial in try_settings(model, calibration, counted, models_dir, vendor_dir, artifacts_dir, _started):
+            typer.echo(f"{trial.name}: {trial.text}")
+            trials.append(trial)
+    except (SchemaError, FetchError, GraphError, ToolchainError, ArtifactError, AgreementError, OSError) as exc:
+        _fail(exc)
+    best = choose(trials)
+    if best is None:
+        typer.echo("error: no setting worked", err=True)
+        raise typer.Exit(1)
+    typer.echo(f"best: {best.name}")
+    if best.options:
+        typer.echo("set in gemlift.yaml, under compile:\n  options:")
+        typer.echo("\n".join(f"    {key}: {value}" for key, value in best.options.items()))
+    typer.echo("the settings differ in speed too; that can only be measured on the board")
+
+
 @app.command("compare")
 def compare_command(
     new: Path = typer.Argument(..., help=f"{MEASUREMENTS} written by 'measure' or 'accuracy'."),
@@ -391,6 +432,87 @@ def _profile_text(profile: BoardProfile) -> str:
     if profile.confirm:
         rows.append(("unconfirmed", ", ".join(profile.confirm)))
     return "\n".join(f"{key + ':':<13}{value}" for key, value in rows)
+
+
+class Task(str, Enum):
+    classification = "classification"
+    detection = "detection"
+    segmentation = "segmentation"
+    keypoint = "keypoint"
+    other = "other"
+
+
+class ColorOrder(str, Enum):
+    rgb = "RGB"
+    bgr = "BGR"
+
+
+@model_app.command("init")
+def model_init(
+    model: str = typer.Argument(..., help="An .onnx file, or its https:// address."),
+    task: Task = typer.Option(..., prompt="What does the model do", help="What the model does."),
+    pixels: Pixels = typer.Option(
+        ..., prompt="Pixel values the model was trained with", help="Normalization in training; ask the model's author."
+    ),
+    license_id: str = typer.Option(
+        ..., "--license", prompt="License of the model file, for example Apache-2.0", help="SPDX id or short name."
+    ),
+    images: Path | None = typer.Option(None, help="Folder with 10 or more typical images, to calibrate with."),
+    color_order: ColorOrder = typer.Option(ColorOrder.rgb, help="Order of the channels in training."),
+    size: str | None = typer.Option(None, help="WIDTHxHEIGHT, only for a model without a fixed size."),
+    name: str | None = typer.Option(None, help="Default: made from the file name."),
+    folder: Path = typer.Option(Path("."), help="Where to write gemlift.yaml."),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models."),
+) -> None:
+    """Write gemlift.yaml for a model: reads name, shape, type and SHA256 from the file."""
+    path = folder / "gemlift.yaml"
+    name = name or default_name(model)
+    try:
+        if path.exists():
+            raise CreateError(f"{path} exists; choose another --folder")
+        wanted = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", size) if size else None
+        if size and not wanted:
+            raise CreateError(f"--size {size}: write it as WIDTHxHEIGHT, for example 640x480")
+        if images is not None:
+            image_paths(images, models_dir)
+        url, file = model, Path(model).resolve()
+        if is_url(model):
+            file = models_dir / name / Path(unquote(urlparse(model).path)).name
+            download(url, file, None)
+        elif not file.is_file():
+            raise CreateError(f"{model}: no such file")
+        else:
+            url = file.as_uri()
+        board = load_profile(onboard_doctor.default_board())
+        data = build_manifest(
+            file,
+            url,
+            name,
+            task.value,
+            license_id,
+            pixels,
+            color_order.value,
+            (int(wanted[1]), int(wanted[2])) if wanted else None,
+            images,
+            folder,
+            board.id,
+            board.reference_env.edgeai_sdk,
+        )
+        folder.mkdir(parents=True, exist_ok=True)
+        path.write_text(manifest_text(data), encoding="utf-8")
+        try:
+            manifest = load_manifest(path)
+            fetch_model(manifest, models_dir)
+            _checked_graph(path, manifest, models_dir)
+        except (SchemaError, FetchError, GraphError):
+            path.unlink()
+            raise
+    except (CreateError, SchemaError, FetchError, GraphError, OSError) as exc:
+        _fail(exc)
+    typer.echo(f"{path}: written; input '{manifest.input.name}' {list(manifest.input.shape)} {manifest.input.dtype}")
+    if images is None:
+        typer.echo("note: no --images; compile needs a calibration_set, or --random-calibration 3 for a first try")
+    typer.echo(f"next: gemlift model support {path}, then gemlift compile {path}")
 
 
 @model_app.command("check")

@@ -41,7 +41,14 @@ ortalama ile `Reshape` içindeki `allowzero`. Değerler aynı kalır. MobileNet 
 
 ## 1. Modeli tanımla
 
-`examples/yolox-nano/gemlift.yaml` dosyasını kendi klasörüne kopyala ve değiştir:
+```bash
+uv run gemlift model init model.onnx --images photos --folder my-model
+```
+
+`my-model/gemlift.yaml` dosyasını yazar. Girdiyi ve SHA256 değerini dosyadan okur,
+dosyada olmayanı sorar: modelin görevi, eğitimde kullanılan piksel değerleri ve
+lisans. `https://` adresi de verebilirsin. `photos`, tipik görüntülerin
+olduğu klasördür. Kontrol edip değiştirebileceğin alanlar:
 
 | Alan | Anlamı |
 | --- | --- |
@@ -121,6 +128,13 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 ```
 
 En az 100 görüntü kullan: on görüntüde en kötü ayar ikinciden iyi görünmüştü.
+
+`tune` bu üçünü modelinde dener ve `gemlift.yaml` için gereken satırları yazar;
+`compile` süresinin üç katını ayır:
+
+```bash
+uv run gemlift tune examples/mobilenet-v2/gemlift.yaml
+```
 
 İşe yaramazsa hızlandırıcılar için eğitilmiş bir tür kullan. Buradaki
 karşılığı YOLOX-nano-lite: 83 emin kutunun 82'si korunur.
