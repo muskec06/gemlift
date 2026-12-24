@@ -9,7 +9,7 @@ What needs neither board nor owner became phases 7 to 9.
 | Upload to PyPI | `pip install gemlift` instead of a clone | Owner: publishing outside the repo |
 | Upstream patches to T3's docs | Helps every O1 user | Owner said not for now (docs/upstream.md) |
 | Second board | Proves the board interface | Owner: choice of the board |
-| Segmentation and pose models | New kinds of tasks | Owner: example models and their licenses |
+| Segmentation and pose models | New kinds of tasks | Owner: yes or no to the [candidates](model-candidates.md) |
 
 Weighed and dropped:
 
