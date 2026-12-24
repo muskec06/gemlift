@@ -18,7 +18,7 @@ def _add_options(parser: argparse.ArgumentParser) -> None:
 def _read(
     outputs: Any, _: "tuple[int, int]", record: "dict[str, Any]", settings: shell.Settings, options: argparse.Namespace
 ) -> "list[Guess]":
-    return best_classes(outputs, settings["logits"], settings["classes"], options.top)
+    return best_classes(outputs[0], settings["logits"], settings["classes"], options.top)
 
 
 def _answer(path: Path, guesses: "list[Guess]", settings: shell.Settings, options: argparse.Namespace) -> shell.Answer:

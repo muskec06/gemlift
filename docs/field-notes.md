@@ -25,6 +25,10 @@ gemlift's `accuracy` was checked against these records: gemscout's 640 model on 
 images, on the PC's CPU, gives mAP@0.5 0.4362; gemscout wrote down 0.4367, and with
 its own resizing gemlift gives 0.4366.
 
+Cut into two tiles (`--tiles 2x1`), as gemscout does, the same model gives mAP@0.5 0.5826 on the
+CPU: gemscout wrote down 0.5826. COCO's limit of 100 boxes per image had to go for this, 24 of the
+193 images show more objects; `accuracy` now raises it where labels need that.
+
 The compiled files gemscout ran on the board also run in gemlift's emulation: whole images,
 gemlift's default resizing, mAP@0.5 0.4434 against 0.4267 on the CPU. gemscout's board value of
 0.5887 cannot be compared with these, there each image was cut into two parts.

@@ -95,3 +95,15 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift compile examples/yolox-nano-lite/gemlift.yaml`
 - Decision: D-064.
+
+### phase-8/02 what gemscout saw on the board — done (this commit)
+- What exists: docs/field-notes.md; the error of a failed run now also shows vendor lines with "failed".
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: nothing to run
+- Decision: D-063.
+
+### phase-8/03 YOLO labels — done (this commit)
+- What exists: `read_yolo` in gemlift/accuracy.py; `preprocessing.antialias`; boxes with a leading batch dimension are read.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy <gemlift.yaml with test_set: folder> artifacts/<name>/<key> --on cpu`
+- Decision: D-065.

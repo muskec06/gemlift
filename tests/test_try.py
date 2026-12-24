@@ -37,7 +37,7 @@ def attempt(
     for photo in ("a.png", "b.png"):
         Image.new("RGB", (832, 416)).save(photos / photo)
 
-    def fake(_: Path, images: "list[Path]", out: Path, place: str, __: Path) -> "dict[str, Any]":
+    def fake(_: Path, images: "list[Path]", out: Path, place: str, *_more: object) -> "dict[str, Any]":
         out.mkdir(parents=True, exist_ok=True)
         for index, image in enumerate(images):
             for number, output in enumerate(outputs):

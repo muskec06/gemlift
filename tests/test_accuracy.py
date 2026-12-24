@@ -122,3 +122,9 @@ def test_yolo_labels(tmp_path: Path) -> None:
             read_yolo(tmp_path / "a", [beside], 2)
     with pytest.raises(LabelError, match="no labels"):
         read_yolo(tmp_path / "b" / "photos", [folders], 2)
+
+
+def test_more_objects_than_coco_looks_at() -> None:
+    boxes = [Box(20 * index, 0, 20 * index + 10, 10, 0) for index in range(150)]
+    truths = {"crowd.jpg": [Truth(box, crowd=False) for box in boxes]}
+    assert evaluate({"crowd.jpg": [Found(box, 0.9) for box in boxes]}, truths)["map_50"] == pytest.approx(1)

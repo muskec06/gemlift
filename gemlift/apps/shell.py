@@ -15,7 +15,8 @@ from gemlift.apps.video import is_video
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.doctor import detect_board
 from gemlift.onboard.run import load_runtime, placement
-from gemlift.preprocess import load_image, open_upright
+from gemlift.preprocess import open_upright, prepare
+from gemlift.tiles import WHOLE, Tiles, cut
 
 SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 SETTINGS = "app.json"
@@ -37,11 +38,12 @@ class App(NamedTuple):
     """Name of the JSON file; the default output folder has the same name."""
     add_options: Callable[[argparse.ArgumentParser], Any]
     read: "Callable[[Any, tuple[int, int], dict[str, Any], Settings, argparse.Namespace], Any]"
-    """(outputs, image size, the artifact's record, settings, options) -> what is on the image."""
+    """(outputs per tile, image size, the artifact's record, settings, options) -> what is on the image."""
     answer: "Callable[[Path, Any, Settings, argparse.Namespace], Answer]"
     """(image, what is on it, settings, options). May write more files into options.out."""
     watch: "Callable[[dict[str, Any], Settings, argparse.Namespace, Callable[[str], object]], str] | None" = None
     """For sources that are no images: (record, settings, options, print) -> the summary. None: images only."""
+    tiles: Callable[[Settings, argparse.Namespace], Tiles] = lambda settings, options: WHOLE
 
 
 def main(app: App, argv: "list[str] | None" = None) -> int:
@@ -96,10 +98,13 @@ def _run(
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
         session = load_runtime(record["board"]).Session(options.package / "model", Path(work))
         for path in images:
-            tensor = load_image(str(path), spec, record["preprocessing"])
-            outputs, milliseconds = session.run({spec["name"]: tensor})
-            parts.append(milliseconds)
-            seen.append(app.read(outputs, open_upright(str(path)).size, record, settings, options))
+            image = open_upright(str(path))
+            outputs: list[Any] = []
+            for part in cut(image, app.tiles(settings, options)):
+                output, milliseconds = session.run({spec["name"]: prepare(part, spec, record["preprocessing"])})
+                outputs.append(output)
+                parts.append(milliseconds)
+            seen.append(app.read(outputs, image.size, record, settings, options))
         nodes = session.close()
     return placement(record["result"]["subgraphs"], parts, nodes, board is not None), seen
 

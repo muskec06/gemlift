@@ -120,6 +120,26 @@ kamera karelerini atlar; dosyanın karelerini asla atlamaz. Bu kartta `/dev/vide
 ve `/dev/video1` kamera değildir; kameranı tak ve `ls /dev/video*` listesine hangi
 adın eklendiğine bak.
 
+#### Küçük nesneler, takip, sayım
+
+`--tiles 2x1` her görüntüyü örtüşen iki yarıya böler ve modeli ikisinde de
+çalıştırır: küçük nesneler daha iyi bulunur, model iki kat uzun sürer. Manifestteki
+`detection.tiles: [2, 1]` bunu varsayılan yapar.
+
+`--track` videodaki her nesneye değişmeyen bir numara verir. `--count`, bir çizgiyi
+(iki nokta) geçen ya da bir bölgede (üç veya daha çok nokta) bulunan nesneleri
+sayar. Noktalar görüntünün oranıdır, `0,0` sol üst köşedir:
+
+```bash
+sudo gemlift-yolox-nano-lite street.mp4 --only person --count door=0.5,0,0.5,1 --count yard=0,0.5,1,0.5,1,1,0,1 --out result
+```
+
+Nesnenin yeri, alt kenarının ortasıdır. Toplamlar `result/counts.json` içindedir:
+çizgi için `left` ve `right` (ya da `up` ve `down`), bölge için `entered` ve sondaki
+durum olan `now`. 30 kareden uzun süre görünmeyen nesne yeni numara alır ve yeniden
+sayılır. Çok kare atlayan bir kamerada nesneler daha çabuk kaybolur.
+Yanlış kutular da sayılır: `--min-score 0.5` ile yalnızca daha emin olunan kutular yeni nesne başlatır.
+
 > Video dosyaları PC'de emülasyonla denendi. Kamera henüz hiç denenmedi.
 
 ## Bir şey ters giderse

@@ -70,3 +70,6 @@ Replaced ones move to docs/history/decisions-archive.md.
 | D-065 | 2026-12-24 | 8/03 | `preprocessing.antialias: false` resizes like OpenCV; default stays as Pillow does | Must match training: mAP@0.5 of three YOLOX models rose by 0.005 to 0.012; explains the gap to gemscout's number |
 | D-066 | 2026-12-24 | 8/04 | Video and camera use the system package python3-opencv (OpenCV itself Apache-2.0), only suggested by the .deb; code from gemscout is marked MIT, its notice ships along | gemlift passes no OpenCV on; images still work without it |
 | D-067 | 2026-12-24 | 8/04 | `--web` listens on all network addresses, but only when asked for | The board has no screen; the guide says who can watch |
+| D-068 | 2026-12-24 | 9/01 | Phase 9: tiles, tracking, counting, taken from gemscout; tiles overlap by 5 % and are a detection setting, not a compile setting | Owner chose them; the compiled model stays the same |
+| D-069 | 2026-12-24 | 9/01 | `accuracy` looks at 1000 instead of 100 boxes per image and class where an image has more than 100 objects | COCO's limit makes a full score impossible there; ordinary sets keep COCO's rule |
+| D-070 | 2026-12-24 | 9/03 | An object is where the middle of its lower edge is; ways over a line are named as seen in the image | Feet and wheels touch the ground there; no need to know which end of the line was given first |

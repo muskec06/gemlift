@@ -52,10 +52,10 @@ Comment: Compiled from {url}
 """
 
 
-VIDEO = ("apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
+VIDEO = ("apps/track.py", "apps/count.py", "apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
 MIT = """\
 
-Files: {base}/gemlift/apps/video.*
+Files: {base}/gemlift/apps/video.* {base}/gemlift/apps/track.py {base}/gemlift/tiles.py
 Copyright: 2026 gemscout, 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 License: Apache-2.0 and Expat
 """
@@ -93,6 +93,7 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         "boxes.py",
         "classes.py",
         "preprocess.py",
+        "tiles.py",
         "apps/__init__.py",
         "apps/shell.py",
         f"apps/{app}.py",

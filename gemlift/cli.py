@@ -46,7 +46,7 @@ from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
-from gemlift.scoring import image_outputs, load_test, run_on_pc, score_boxes_on_pc, score_outputs
+from gemlift.scoring import load_test, run_on_pc, score_boxes_on_pc, score_outputs, tile_outputs, tiles_of, with_tiles
 from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
@@ -189,6 +189,9 @@ def try_command(
     place: Place = typer.Option(Place.emulation, "--on", help="On this PC: emulation or cpu (needs Docker); or board."),
     draw: bool = typer.Option(False, "--draw", help="Detection: also save copies of the images with the boxes."),
     min_score: float = typer.Option(0.3, help="Detection: leave out boxes below this."),
+    tiles: str | None = typer.Option(
+        None, help="Detection: cut images into tiles, such as 2x1. Default: the manifest's."
+    ),
     host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
     user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
     sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
@@ -199,20 +202,20 @@ def try_command(
     """Show what a compiled model says about images: objects or classes, by name."""
     target = _new_folder(out, folder)
     try:
-        model = load_manifest(manifest)
+        model = with_tiles(load_manifest(manifest), tiles)
         record = answers.check(model, folder)
         names = answers.class_names(model, models_dir)
         images = [path for item in image for path in (image_paths(item, models_dir) if item.is_dir() else [item])]
         if place is Place.board:
             remote = _remote(record["board"], host, user)
-            run = run_on_board(folder, remote, images, target, sudo, ask_password=_ask(remote))
+            run = run_on_board(folder, remote, images, target, sudo, ask_password=_ask(remote), tiles=tiles_of(model))
         else:
-            run = run_on_pc(folder, images, target, place.value, vendor_dir)
+            run = run_on_pc(folder, images, target, place.value, vendor_dir, tiles_of(model))
         typer.echo(f"ran on: {run['ran_on']}{'' if place is Place.board else ', on this PC'}")
         entries: list[dict[str, str]] = []
         for index, path in enumerate(images):
             drawing = target / f"{index:04d}-{path.stem}.boxes.png" if draw else None
-            outputs = image_outputs(target, index)
+            outputs = tile_outputs(target, index, tiles_of(model))
             text = answers.answer(model, record, names, outputs, path, min_score, drawing)
             typer.echo(f"{path.name}: {text}")
             picture = drawing if drawing and drawing.is_file() else path
@@ -259,6 +262,9 @@ def accuracy_command(
     manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; its test_set is used."),
     folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
     place: Place = typer.Option(Place.board, "--on", help="board, or on this PC: emulation or cpu (needs Docker)."),
+    tiles: str | None = typer.Option(
+        None, help="Detection: cut images into tiles, such as 2x1. Default: the manifest's."
+    ),
     host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
     user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
     sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
@@ -269,12 +275,12 @@ def accuracy_command(
     """Accuracy on the manifest's labelled test set: mAP for detection, top-1 and top-5 for classification."""
     target = _new_folder(out, folder)
     try:
-        test = load_test(manifest, folder, models_dir)
+        test = load_test(manifest, folder, models_dir, tiles)
         if place is Place.board:
             remote = _remote(test.record["board"], host, user)
-            run = run_on_board(folder, remote, test.images, target, sudo, ask_password=_ask(remote))
+            run = run_on_board(folder, remote, test.images, target, sudo, ask_password=_ask(remote), tiles=test.tiles)
         else:
-            run = run_on_pc(folder, test.images, target, place.value, vendor_dir)
+            run = run_on_pc(folder, test.images, target, place.value, vendor_dir, test.tiles)
         report = make_report(run, score_outputs(test, target), test.input_id, current_commit())
         path = write_report(report, target)
     except (

@@ -16,7 +16,8 @@ from typing import IO, Any
 from gemlift.deploy import DeployError, Remote, code_archive, deploy, lib_folder, remote_folder
 from gemlift.onboard.artifact import read_record
 from gemlift.onboard.run import RECORD
-from gemlift.preprocess import load_image
+from gemlift.preprocess import open_upright, prepare
+from gemlift.tiles import WHOLE, Tiles, cut
 
 # A login script may print to standard output; the archive starts after this line.
 MARKER = b"\n--gemlift-outputs--\n"
@@ -32,6 +33,7 @@ def run_on_board(
     repeat: int = 0,
     warmup: int = 5,
     ask_password: "Callable[[], str] | None" = None,
+    tiles: Tiles = WHOLE,
 ) -> "dict[str, Any]":
     """run.json's content; with `repeat` also timings of the first input.
 
@@ -65,7 +67,7 @@ def run_on_board(
         if password is not None:
             stream.write(f"{password}\n".encode())
         with tarfile.open(fileobj=stream, mode="w") as archive:
-            for name, tensor in input_tensors(record, images):
+            for name, tensor in input_tensors(record, images, tiles):
                 content = _npy(tensor)
                 entry = tarfile.TarInfo(name)
                 entry.size = len(content)
@@ -95,10 +97,13 @@ def _stream(in_memory: bool) -> "IO[bytes]":
     return open(os.memfd_create("gemlift"), "w+b") if in_memory else tempfile.TemporaryFile()
 
 
-def input_tensors(record: "dict[str, Any]", images: "list[Path]") -> "Iterator[tuple[str, Any]]":
-    """File name and preprocessed tensor per image; names sort in the order of `images`."""
-    for index, image in enumerate(images):
-        yield f"{index:04d}-{image.stem}.npy", load_image(str(image), record["input"], record["preprocessing"])
+def input_tensors(record: "dict[str, Any]", images: "list[Path]", tiles: Tiles = WHOLE) -> "Iterator[tuple[str, Any]]":
+    """File name and preprocessed tensor per tile of each image, numbered in the order of `images`."""
+    index = 0
+    for image in images:
+        for part in cut(open_upright(str(image)), tiles):
+            yield f"{index:04d}-{image.stem}.npy", prepare(part, record["input"], record["preprocessing"])
+            index += 1
 
 
 def _npy(tensor: Any) -> bytes:

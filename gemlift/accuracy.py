@@ -3,7 +3,7 @@
 """Accuracy of a detection model against a labelled image set.
 
 `evaluate` follows the COCO rules (pycocotools, bbox, all areas, 100 boxes per
-image and class); tests/test_accuracy.py holds values computed with pycocotools.
+image and class, more if an image has more objects); tests/test_accuracy.py holds values computed with pycocotools.
 """
 
 import json
@@ -22,6 +22,8 @@ from gemlift.report import Measurement
 IOU_LEVELS = tuple(round(0.5 + 0.05 * step, 2) for step in range(10))
 RECALL_POINTS = np.linspace(0, 1, 101)
 MAX_BOXES = 100
+MAX_BOXES_CROWDED = 1000
+"""COCO's limit would make a full score impossible where an image has more objects than that."""
 
 
 class LabelError(Exception):
@@ -128,12 +130,14 @@ def _class_precision(
     label: int, images: Sequence[str], found: Mapping[str, Sequence[Found]], truths: Mapping[str, Sequence[Truth]]
 ) -> list[float]:
     """Average precision of one class per IoU level."""
+    most = max(sum(item.box.label == label and not item.crowd for item in truths[name]) for name in images)
+    limit = MAX_BOXES if most <= MAX_BOXES else MAX_BOXES_CROWDED
     scores: list[float] = []
     hits: dict[float, list[bool | None]] = defaultdict(list)
     objects = 0
     for name in images:
         mine = sorted((item for item in found[name] if item.box.label == label), key=lambda item: -item.score)
-        mine = mine[:MAX_BOXES]
+        mine = mine[:limit]
         real = sorted((item for item in truths[name] if item.box.label == label), key=lambda item: item.crowd)
         objects += sum(not item.crowd for item in real)
         scores += [item.score for item in mine]

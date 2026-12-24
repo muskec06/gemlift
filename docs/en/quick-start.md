@@ -120,6 +120,26 @@ skips frames of a camera that it has no time for, never those of a file. On this
 board `/dev/video0` and `/dev/video1` are not cameras; plug yours in and see which
 name `ls /dev/video*` adds.
 
+#### Small objects, tracking, counting
+
+`--tiles 2x1` cuts each image into two overlapping halves and runs the model on
+both: small objects are found better, and the model takes twice as long. The
+manifest's `detection.tiles: [2, 1]` makes it the default.
+
+`--track` gives each object of a video a number that it keeps. `--count` counts
+objects that cross a line (two points) or are in a zone (three or more), each
+point as shares of the image, `0,0` being the upper left corner:
+
+```bash
+sudo gemlift-yolox-nano-lite street.mp4 --only person --count door=0.5,0,0.5,1 --count yard=0,0.5,1,0.5,1,1,0,1 --out result
+```
+
+An object is where the middle of its lower edge is. `result/counts.json` has the
+sums: `left` and `right` (or `up` and `down`) for a line; for a zone `entered` and,
+at the end, `now`. An object out of sight for more than 30 frames gets a new number
+and is counted again. A camera that skips many frames loses objects sooner.
+Wrong boxes are counted as well: `--min-score 0.5` starts objects only from surer ones.
+
 > Video files were tried in emulation on a PC. No camera has been tried yet.
 
 ## If something fails

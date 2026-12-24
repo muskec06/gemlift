@@ -116,6 +116,9 @@ def test_the_application(tmp_path: Path, installed: Path) -> None:
     assert "vendor noise" in (images / "result" / "log.txt").read_text()
     assert "toothbrush 0.20" in start("street.png", "--min-score", "0.1").stdout
 
+    assert "street.png: nothing" in start("street.png", "--only", "car").stdout
+    assert "does not know cat fish; it knows person," in start("street.png", "--only", "cat fish").stderr
+
     (base / "model" / "model.onnx").write_bytes(b"changed")
     done = start("street.png")
     assert (done.returncode, done.stdout) == (1, "")
@@ -169,6 +172,12 @@ def test_the_application_for_videos(tmp_path: Path, installed: Path) -> None:
     assert head == {"model": "yolox-nano-lite", "ran_on": "emulation"}
     assert [entry["seconds"] for entry in entries] == [0.0, 0.5, 1.0, 1.5, 2.0, 2.5]
     assert entries[5]["objects"] == [{"class": "person", "score": 0.9, "box": [0.0, 0.0, 208.0, 208.0]}]
+    done = start("street.mp4", "--tiles", "2x1", "--count", "all=0,0,1,0,1,1,0,1")
+    assert "\nall: entered 2 person; now 2 person\nwritten: result/counts.json\n" in done.stdout, done.stderr
+    # The same box in both tiles: two objects, the left one numbered 1.
+    entries = lines()[1:]
+    assert [item["id"] for item in entries[5]["objects"]] == [1, 2]
+    assert "is not NAME=x,y,x,y" in start("street.mp4", "--count", "door").stderr
     assert "missing.mp4: cannot be opened as a video" in start("missing.mp4").stderr
     assert "--draw is for images" in start("street.mp4", "--draw").stderr
 
@@ -253,7 +262,7 @@ picture = cv2.imread(glob.glob("images/*")[0])
 video = cv2.VideoWriter("street.avi", cv2.VideoWriter_fourcc(*"MJPG"), 5, picture.shape[1::-1])
 for _ in range(3): video.write(picture)
 video.release()'
-PACKAGE street.avi --out result
+PACKAGE street.avi --tiles 2x1 --count all=0,0,1,0,1,1,0,1 --out result
 """
 CLEAN = """
 set -e

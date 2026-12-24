@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import Any
 
 from gemlift.apps import classify, detect
-from gemlift.boxes import read_boxes
 from gemlift.classes import best_classes, read_labels
 from gemlift.model.fetch import label_text
 from gemlift.model.manifest import ModelManifest
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.preprocess import open_upright
+from gemlift.tiles import read_tiles
 
 
 def check(manifest: ModelManifest, folder: Path) -> "dict[str, Any]":
@@ -34,21 +34,19 @@ def answer(
     manifest: ModelManifest,
     record: "dict[str, Any]",
     names: list[str],
-    outputs: list[Any],
+    outputs: list[list[Any]],
     image: Path,
     min_score: float,
     drawing: "Path | None" = None,
 ) -> str:
-    """One line for one image; for detection also a copy with boxes at `drawing`."""
+    """One line for one image, from the outputs per tile; for detection also a copy with boxes at `drawing`."""
     if manifest.classification:
-        return classify.answer_text(best_classes(outputs, manifest.classification.output == "logits", names))
+        return classify.answer_text(best_classes(outputs[0], manifest.classification.output == "logits", names))
     how = manifest.detection
     if how is None:
         raise ValueError("no section 'detection' or 'classification'")
-    letterbox = record["preprocessing"]["resize"] == "letterbox"
     size = open_upright(str(image)).size
-    found = read_boxes(how.format, outputs, size, record["input"]["shape"], letterbox, how.nms_iou)
-    found = [item for item in found if item.score >= min_score]
+    found = read_tiles(how.format, outputs, size, record, how.nms_iou, how.tiles, min_score)
     if drawing is not None:
         detect.draw(image, found, names, drawing)
     return detect.answer_text(found, names)

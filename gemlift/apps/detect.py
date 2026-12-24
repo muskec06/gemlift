@@ -4,20 +4,54 @@
 
 import argparse
 import importlib
+import json
 import sys
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from gemlift.apps import shell, video
-from gemlift.boxes import Found, read_boxes
+from gemlift.apps.count import Area, Counts, parse_area
+from gemlift.apps.track import WEAK_SCORE, Tracker
+from gemlift.boxes import Found
 from gemlift.preprocess import open_upright
+from gemlift.tiles import Tiles, parse_tiles, read_tiles
+
+COUNTS = "counts.json"
+T = TypeVar("T")
+
+
+def _said(parse: "Callable[[str], T]") -> "Callable[[str], T]":
+    """argparse hides the message of a ValueError."""
+
+    def parsed(text: str) -> T:
+        try:
+            return parse(text)
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+
+    return parsed
 
 
 def _add_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--draw", action="store_true", help="also save copies of the images with the boxes")
     parser.add_argument("--min-score", type=float, default=0.3, help="leave out boxes below this, default: 0.3")
-
+    parser.add_argument(
+        "--tiles",
+        type=_said(parse_tiles),
+        metavar="2x1",
+        help="cut images into tiles, for small objects; slower",
+    )
+    parser.add_argument("--only", action="append", default=[], metavar="CLASS", help="leave out other classes; repeat")
+    parser.add_argument("--track", action="store_true", help="video: number the objects, from frame to frame")
+    parser.add_argument(
+        "--count",
+        type=_said(parse_area),
+        action="append",
+        default=[],
+        metavar="NAME=x,y,x,y",
+        help="video: count objects over this line, or in this zone (more points); shares of the image, 0 to 1; repeat",
+    )
     parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
     parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
 
@@ -25,13 +59,43 @@ def _add_options(parser: argparse.ArgumentParser) -> None:
 def _watch(
     record: "dict[str, Any]", settings: shell.Settings, options: argparse.Namespace, say: "Callable[[str], object]"
 ) -> str:
-    def objects(outputs: Any, size: "tuple[int, int]") -> "list[dict[str, Any]]":
-        return [_as_json(item, settings["classes"]) for item in _read(outputs, size, record, settings, options)]
-
     if options.draw:
         raise ValueError("--draw is for images; watch a video with --web 8080")
-    done = video.watch(str(options.images), record, options, objects, say)
-    return f"{done.frames} frames, {done.per_second:.1f} per second\nwritten: {options.out / video.RESULT}\n"
+    names: list[str] = settings["classes"]
+    areas: list[Area] = options.count
+    counts = Counts(areas)
+    tracker = Tracker(options.min_score) if options.track or areas else None
+    weakest = min(options.min_score, WEAK_SCORE) if tracker else options.min_score
+
+    def read(outputs: "list[Any]", size: "tuple[int, int]") -> "dict[str, Any]":
+        found = _read(outputs, size, record, settings, options, weakest)
+        if tracker is None:
+            return {"objects": [_as_json(item, names) for item in found]}
+        tracked = tracker.update(found)
+        fields: dict[str, Any] = {"objects": [{**_as_json(item, names), "id": number} for item, number in tracked]}
+        if areas:
+            classes = [class_name(item.box.label, names) for item, _ in tracked]
+            fields["events"] = counts.update(tracked, classes, size, tracker.numbers())
+        return fields
+
+    def shown() -> "dict[str, Any]":
+        totals = counts.totals()
+        return {"areas": [{"points": a.points, "text": f"{a.name}: {_totals_text(totals[a.name])}"} for a in areas]}
+
+    done = video.watch(str(options.images), record, options, read, say, shown, _tiles(settings, options))
+    lines = [f"{done.frames} frames, {done.per_second:.1f} per second"]
+    if areas:
+        totals = counts.totals()
+        path = options.out / COUNTS
+        path.write_text(json.dumps(totals, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        lines += [f"{area.name}: {_totals_text(totals[area.name])}" for area in areas] + [f"written: {path}"]
+    return "\n".join([*lines, f"written: {options.out / video.RESULT}", ""])
+
+
+def _totals_text(ways: "dict[str, dict[str, int]]") -> str:
+    """left 2 person, 1 car; right 0"""
+    parts = {way: ", ".join(f"{count} {name}" for name, count in counted.items()) for way, counted in ways.items()}
+    return "; ".join(f"{way} {text or 0}" for way, text in parts.items())
 
 
 def _read(
@@ -40,10 +104,19 @@ def _read(
     record: "dict[str, Any]",
     settings: shell.Settings,
     options: argparse.Namespace,
+    min_score: "float | None" = None,
 ) -> "list[Found]":
-    letterbox = record["preprocessing"]["resize"] == "letterbox"
-    found = read_boxes(settings["format"], outputs, size, record["input"]["shape"], letterbox, settings["nms_iou"])
-    return [item for item in found if item.score >= options.min_score]
+    tiles, least = _tiles(settings, options), options.min_score if min_score is None else min_score
+    names: list[str] = settings["classes"]
+    if unknown := sorted(set(options.only) - set(names)):
+        raise ValueError(f"the model does not know {', '.join(unknown)}; it knows {', '.join(names)}")
+    found = read_tiles(settings["format"], outputs, size, record, settings["nms_iou"], tiles, least)
+    return [item for item in found if not options.only or class_name(item.box.label, names) in options.only]
+
+
+def _tiles(settings: shell.Settings, options: argparse.Namespace) -> Tiles:
+    columns, rows = settings["tiles"]
+    return options.tiles or (columns, rows)
 
 
 def _answer(path: Path, found: "list[Found]", settings: shell.Settings, options: argparse.Namespace) -> shell.Answer:
@@ -81,7 +154,7 @@ def draw(path: Path, found: "list[Found]", names: "list[str]", target: Path) -> 
 
 def main(argv: "list[str] | None" = None) -> int:
     sources = "an image, a folder of images, a video file or a camera such as /dev/video2"
-    app = shell.App("Find objects.", sources, "detections.json", _add_options, _read, _answer, _watch)
+    app = shell.App("Find objects.", sources, "detections.json", _add_options, _read, _answer, _watch, _tiles)
     return shell.main(app, argv)
 
 

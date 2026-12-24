@@ -27,7 +27,13 @@ class Found(NamedTuple):
 
 
 def read_boxes(
-    layout: str, outputs: Sequence[Any], size: tuple[int, int], shape: Sequence[int], letterbox: bool, nms_iou: float
+    layout: str,
+    outputs: Sequence[Any],
+    size: tuple[int, int],
+    shape: Sequence[int],
+    letterbox: bool,
+    nms_iou: float,
+    min_score: float = 0,
 ) -> list[Found]:
     """Boxes in pixels of the original image, best first.
 
@@ -42,6 +48,7 @@ def read_boxes(
     found = [
         Found(Box(x1 / scale_x, y1 / scale_y, x2 / scale_x, y2 / scale_y, int(label)), score)
         for x1, y1, x2, y2, score, label in rows
+        if score >= min_score  # before suppress(): a worse box never removes a better one
     ]
     return suppress(found, nms_iou)
 

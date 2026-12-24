@@ -3,7 +3,7 @@
 """Schema and loader for gemlift.yaml."""
 
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Annotated, Literal
 from urllib.parse import unquote, urlparse
 
 from pydantic import Field, PositiveInt, field_validator, model_validator
@@ -53,6 +53,9 @@ class CompileSettings(Strict):
     """Option name -> a file the option points to."""
 
 
+TileCount = Annotated[int, Field(ge=1, le=8)]
+
+
 class BoxLimits(Strict):
     """What the accelerator's own step for boxes keeps. Set them to what the plain model does, or the two differ."""
 
@@ -70,6 +73,8 @@ class DetectionOutput(Strict):
     """
     nms_iou: float = Field(gt=0, le=1)
     """Boxes of one class that overlap more than this count as one."""
+    tiles: tuple[TileCount, TileCount] = (1, 1)
+    """Columns and rows the image is cut into, each run on its own: finds smaller objects, takes longer."""
     accelerator: BoxLimits | None = None
     """For models whose boxes the accelerator picks out itself; without it the vendor file's limits hold."""
     classes: tuple[str, ...] = ()

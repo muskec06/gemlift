@@ -22,6 +22,7 @@ from typing import Any, NamedTuple, TypeVar
 from gemlift.onboard.doctor import detect_board
 from gemlift.onboard.run import load_runtime, placement
 from gemlift.preprocess import prepare
+from gemlift.tiles import WHOLE, Tiles, cut
 
 SUFFIXES = {".mp4", ".avi", ".mkv", ".mov", ".webm", ".m4v"}
 CAMERA = "/dev/video"
@@ -139,16 +140,21 @@ def watch(
     source: str,
     record: "dict[str, Any]",
     options: argparse.Namespace,
-    read: "Callable[[Any, tuple[int, int]], list[dict[str, Any]]]",
+    read: "Callable[[list[Any], tuple[int, int]], dict[str, Any]]",
     say: "Callable[[str], object]",
+    shown: "Callable[[], dict[str, Any]]",
+    tiles: Tiles = WHOLE,
 ) -> Summary:
-    """One line of JSON per frame into options.out. `read`: (outputs, frame size) -> its objects."""
+    """One line of JSON per frame into options.out. `read`: (outputs per tile, frame size) -> what to write about it.
+    `shown`: what else the page draws.
+    """
     spec = record["input"]
     image: Any = importlib.import_module("PIL.Image")
 
-    def prepared(taken: "Iterator[Frame]") -> "Iterator[tuple[Frame, Any]]":
+    def prepared(taken: "Iterator[Frame]") -> "Iterator[tuple[Frame, list[Any]]]":
         for frame in taken:
-            yield frame, prepare(image.fromarray(frame.pixels[:, :, ::-1]), spec, record["preprocessing"])
+            parts = cut(image.fromarray(frame.pixels[:, :, ::-1]), tiles)
+            yield frame, [prepare(part, spec, record["preprocessing"]) for part in parts]
 
     ready = ahead(prepared(ahead(frames(source), newest=source.startswith(CAMERA))))
     page: Page | None = None
@@ -157,7 +163,7 @@ def watch(
         first = next(ready)
         folder = options.package / "model"
         runtime = load_runtime(record["board"])
-        ran_on, parts = _check(runtime, folder, {spec["name"]: first[1]}, record)
+        ran_on, parts = _check(runtime, folder, {spec["name"]: first[1][0]}, record)
         say(f"ran on: {ran_on}\n")
         session = runtime.Session(folder, None)
         if options.web is not None:
@@ -167,19 +173,21 @@ def watch(
         with (options.out / RESULT).open("w", encoding="utf-8", buffering=1) as file:
             file.write(json.dumps({"model": record["name"], "ran_on": ran_on}) + "\n")
             try:
-                for frame, tensor in _chain(first, ready):
-                    outputs, milliseconds = session.run({spec["name"]: tensor})
-                    if _parts(milliseconds) != parts:
-                        raise RuntimeError(
-                            f"frame {frame.number}: {_parts(milliseconds)} accelerated parts, not {parts}"
-                        )
-                    objects = read(outputs, (frame.pixels.shape[1], frame.pixels.shape[0]))
-                    entry = {"frame": frame.number, "seconds": round(frame.seconds, 3), "objects": objects}
+                for frame, tensors in _chain(first, ready):
+                    outputs: list[Any] = []
+                    for tensor in tensors:
+                        output, milliseconds = session.run({spec["name"]: tensor})
+                        if (ran := _parts(milliseconds)) != parts:
+                            raise RuntimeError(f"frame {frame.number}: {ran} accelerated parts, before it {parts}")
+                        outputs.append(output)
+                    fields = read(outputs, (frame.pixels.shape[1], frame.pixels.shape[0]))
+                    entry = {"frame": frame.number, "seconds": round(frame.seconds, 3), **fields}
                     file.write(json.dumps(entry, ensure_ascii=False) + "\n")
                     count += 1
                     passed = time.monotonic() - start
                     if page is not None:
-                        page.show(frame.pixels, {**entry, "ran_on": ran_on, "per_second": round(count / passed, 1)})
+                        speed = {"ran_on": ran_on, "per_second": round(count / passed, 1)}
+                        page.show(frame.pixels, {**entry, **shown(), **speed})
                     if options.seconds is not None and passed >= options.seconds:
                         break
             except KeyboardInterrupt:
