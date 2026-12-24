@@ -107,7 +107,7 @@ Bu PC'de emülasyonda çalışır. `--on cpu` derlemenin etkilemediği cevabı,
 `compile` çıktısının son satırları emülasyonu düz CPU ile karşılaştırır. Bu
 modelde en düşük korelasyon 0,80'dir ve `compile` uyarır. Durum göründüğünden
 kötüdür: etiketli 100 görüntüde modelin mAP@0.5 değeri CPU'da 0,49, derlenmiş
-hâliyle 0,008'dir. **Bu model buradaki derlemeyle kullanılamaz**; neye bakman
+hâliyle 0,008'dir. **Bu model varsayılan ayarlarla kullanılamaz**; neye bakman
 gerektiğini gösteren bir örnektir.
 
 Neden ağırlıklarda. Derleyici varsayılan olarak her katmana tek bir 8 bit ölçek
@@ -118,7 +118,18 @@ bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
 | --- | --- |
 | `accuracy_level: 0` | Düzelme yok |
 | `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, mAP@0.5 0,15; yine de kullanılamaz |
-| `tensor_bits: 16` | Derleyici 17 dakikada bitirmedi |
+| `tensor_bits: 16` | mAP@0.5 0,48; CPU'daki 0,49'a çok yakın |
+
+16 bit bu modeli kurtarıyor ama derleme çok daha uzun sürüyor: 20 kalibrasyon
+görüntüsüyle 18 dakikada bitmemişti, durdurduk; gemlift 30 dakikada keser.
+`calibration_set` olarak 4 görüntülük bir klasör ve şu ayarlarla bitti:
+
+```yaml
+compile:
+  options:
+    tensor_bits: 16
+    "advanced_options:calibration_iterations": 3
+```
 
 Bu sonuç her model için geçerli değildir. Bir sınıflandırma modeli olan
 MobileNet v2'de iki ayar da işe yarar, derleme de iki dakikadan kısa sürer

@@ -106,8 +106,8 @@ from compiling, `--on board` the board's answer.
 The last lines of `compile` compare emulation with the plain CPU. For this
 model the lowest correlation is 0.80 and `compile` warns. That sounds better than
 it is: on 100 labelled images the model scores mAP@0.5 0.49 on the CPU and 0.008
-as compiled. **This model is not usable as compiled here**; it is an example of
-what to look for.
+as compiled. **This model is not usable with the default settings**; it is an example
+of what to look for.
 
 The reason is in the weights. The compiler gives each layer one 8-bit scale by
 default. In the first depthwise convolution (`Conv_44`) the largest weight of a
@@ -118,7 +118,18 @@ tried:
 | --- | --- |
 | `accuracy_level: 0` | No better |
 | `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, mAP@0.5 0.15; still not usable |
-| `tensor_bits: 16` | The compiler had not finished after 17 minutes |
+| `tensor_bits: 16` | mAP@0.5 0.48, nearly the CPU's 0.49 |
+
+16 bits rescue this model, but the compiler needs much longer: with the 20
+calibration images it was not done when we stopped it after 18 minutes, and gemlift
+stops it at 30. It finished with a folder of 4 images as `calibration_set` and
+
+```yaml
+compile:
+  options:
+    tensor_bits: 16
+    "advanced_options:calibration_iterations": 3
+```
 
 This is not the rule for every model. For MobileNet v2, a classification model,
 both settings help, and it compiles in under two minutes

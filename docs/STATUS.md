@@ -99,7 +99,7 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift accuracy examples/yolox-nano/gemlift.yaml artifacts/yolox-nano/<key> --on cpu` (mAP@0.5 0.489)
 - Decision: D-062.
-- Open/problem: YOLOX-nano stays unusable in 8 bit (0.008; one scale per channel 0.15); 16 bit takes the compiler very long.
+- Open/problem: YOLOX-nano stays unusable in 8 bit (0.008; one scale per channel 0.15); 16 bit gives 0.479 (CPU 0.489), compiled with 4 calibration images and 3 iterations; with 20 and 10 it is too slow.
 
 ### phase-7/03 accuracy of classification — done (this commit)
 - What exists: gemlift/top.py (`folder_classes`, `top_scores`); gemlift/scoring.py (`Test.truth`, `Test.input_id`, `image_outputs`); `compare` judges top_1 and top_5.
@@ -108,4 +108,4 @@ Rules: CLAUDE.md → "Session routine".
 - Decision: D-061.
 
 ## Tried and rejected
-- Making YOLOX-nano usable: 0 of 307 confident places survive in 8 bit, 36 with one scale per channel, same with basic calibration. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit: not finished after 17 minutes; the first three blocks alone not within 80 s.
+- YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

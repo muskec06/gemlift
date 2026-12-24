@@ -3,7 +3,7 @@
 ## Summary
 Phase 7 (wider use, needs no board) was planned and its five steps are done.
 Classification models are now equal to detection models, and a model's answers can be
-seen in words. Main finding: YOLOX-nano compiles in 8 bit but is useless there.
+seen in words. Main finding: YOLOX-nano compiles in 8 bit but is useless there; 16 bit saves it.
 Nothing has run on a board yet.
 
 ## Finished steps (this period)
@@ -20,7 +20,7 @@ Nothing has run on a board yet.
 | --- | --- | --- | --- |
 | Test count / state | 249 fast + 7 slow, green | 231 + 6 | green |
 | Last board run (date, commit, result) | none | none | green |
-| YOLOX-nano mAP@0.5: CPU / 8 bit / 8 bit per channel | 0.489 / 0.008 / 0.151 | – | – |
+| YOLOX-nano mAP@0.5: CPU / 8 bit / per channel / 16 bit | 0.489 / 0.008 / 0.151 / 0.479 | – | – |
 | YOLOX-nano-lite mAP@0.5: CPU / emulation | 0.473 / 0.369 | – / 0.369 | – |
 | Sample model latency on accelerator | not measured | – | baseline ± tolerance |
 | Model to on-board inference, clean start | not measured | – | < 15 min |
