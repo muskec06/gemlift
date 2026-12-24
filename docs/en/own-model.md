@@ -93,6 +93,16 @@ time, because data goes back and forth. What to do about it:
 
 ## 4. Check the answers
 
+First look at a few images yourself. `try` prints the objects or the classes by
+name; `--draw` saves copies with the boxes:
+
+```bash
+uv run gemlift try examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --image photo.jpg --draw
+```
+
+It runs in emulation on this PC. `--on cpu` shows the answer without the loss
+from compiling, `--on board` the board's answer.
+
 The last lines of `compile` compare emulation with the plain CPU. For this
 model the lowest correlation is 0.80 and `compile` warns. That sounds better than
 it is: on ten images the CPU is confident in 307 places, the compiled model in

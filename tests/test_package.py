@@ -142,7 +142,7 @@ def test_the_application_for_classes(tmp_path: Path, artifact: Path) -> None:
     command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base), "photo.png"]
     environment = {**os.environ, "PYTHONPATH": str(tmp_path)}
     done = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, text=True)
-    text = "photo.png: lighthouse 0.88; tench, Tinca tinca 0.12\nwritten: classes/classes.json\n"
+    text = "photo.png: lighthouse 0.88, tench 0.12\nwritten: classes/classes.json\n"
     assert done.stdout == f"ran on: emulation\n{text}", done.stderr
     result = json.loads((tmp_path / "classes" / "classes.json").read_text())
     assert result["images"][0]["classes"][0] == {"class": "lighthouse", "label": 1, "probability": 0.8808}

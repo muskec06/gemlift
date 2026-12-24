@@ -15,7 +15,7 @@ from urllib.parse import unquote, urlparse
 
 import typer
 
-from gemlift import __version__
+from gemlift import __version__, answers
 from gemlift.accuracy import LabelError
 from gemlift.agreement import AgreementError, measure_agreement
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
@@ -178,6 +178,43 @@ def run_command(
     if record["ran_on"] == "cpu":
         typer.echo("error: the accelerator was not used", err=True)
         raise typer.Exit(1)
+
+
+@app.command("try")
+def try_command(
+    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; its section detection or classification is used."),
+    folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
+    image: list[Path] = typer.Option(..., help="Image, or folder of images; repeat for more."),
+    place: Place = typer.Option(Place.emulation, "--on", help="On this PC: emulation or cpu (needs Docker); or board."),
+    draw: bool = typer.Option(False, "--draw", help="Detection: also save copies of the images with the boxes."),
+    min_score: float = typer.Option(0.3, help="Detection: leave out boxes below this."),
+    host: str | None = typer.Option(None, help="Board address. Default: from the board profile."),
+    user: str | None = typer.Option(None, help="User on the board. Default: from the board profile."),
+    sudo: bool = typer.Option(False, "--sudo", help="Run as root on the board; asks for the password there if needed."),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and label files."),
+    vendor_dir: Path = typer.Option(Path("vendor"), help="Folder of fetched vendor tools."),
+    out: Path = typer.Option(Path("out"), help="Outputs go to a new folder in here."),
+) -> None:
+    """Show what a compiled model says about images: objects or classes, by name."""
+    target = _new_folder(out, folder)
+    try:
+        model = load_manifest(manifest)
+        record = answers.check(model, folder)
+        names = answers.class_names(model, models_dir)
+        images = [path for item in image for path in (image_paths(item, models_dir) if item.is_dir() else [item])]
+        if place is Place.board:
+            remote = _remote(record["board"], host, user)
+            run = run_on_board(folder, remote, images, target, sudo, ask_password=_ask(remote))
+        else:
+            run = run_on_pc(folder, images, target, place.value, vendor_dir)
+        typer.echo(f"ran on: {run['ran_on']}{'' if place is Place.board else ', on this PC'}")
+        for index, path in enumerate(images):
+            drawing = target / f"{index:04d}-{path.stem}.boxes.png" if draw else None
+            outputs = answers.image_outputs(target, index)
+            typer.echo(f"{path.name}: {answers.answer(model, record, names, outputs, path, min_score, drawing)}")
+    except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, OSError, ValueError) as exc:
+        _fail(exc)
+    typer.echo(f"outputs: {target}")
 
 
 @app.command("measure")

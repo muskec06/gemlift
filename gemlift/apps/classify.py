@@ -27,7 +27,8 @@ def _answer(path: Path, guesses: "list[Guess]", settings: shell.Settings, option
 
 
 def answer_text(guesses: "list[Guess]") -> str:
-    return "; ".join(f"{guess.name} {guess.probability:.2f}" for guess in guesses)
+    """Short names: common lists give several per class, separated by commas."""
+    return ", ".join(f"{guess.name.partition(',')[0]} {guess.probability:.2f}" for guess in guesses)
 
 
 def main(argv: "list[str] | None" = None) -> int:

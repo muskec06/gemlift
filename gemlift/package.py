@@ -12,10 +12,9 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from gemlift.answers import class_names
 from gemlift.board import load_profile
-from gemlift.classes import read_labels
 from gemlift.deploy import PACKAGE, onboard_files
-from gemlift.model.fetch import fetched_file
 from gemlift.model.manifest import ModelManifest
 from gemlift.onboard.artifact import RECORD, read_record
 
@@ -129,10 +128,8 @@ def _application(manifest: ModelManifest, models_dir: Path) -> tuple[str, str, d
         settings: dict[str, Any] = {"nms_iou": detection.nms_iou, "classes": detection.classes}
         return "detect", "Finds objects in images", settings
     if classification := manifest.classification:
-        names: list[str] = []
-        if classification.labels:
-            names = read_labels(fetched_file(manifest, classification.labels, models_dir).read_text(encoding="utf-8"))
-        return "classify", "Says what is on images", {"logits": classification.output == "logits", "classes": names}
+        settings = {"logits": classification.output == "logits", "classes": class_names(manifest, models_dir)}
+        return "classify", "Says what is on images", settings
     raise PackageError(f"{manifest.name}: needs the section 'detection' or 'classification'")
 
 

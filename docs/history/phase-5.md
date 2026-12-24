@@ -44,3 +44,11 @@
 - Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml`.
 - Decision: D-055. Artifacts compiled before get a new key.
 - Open/problem: SSD models with `Loop` are refused by the vendor's compiler.
+
+### phase-2/02 follow-up: exports of current PyTorch — done (this commit)
+- What exists: `use_known_forms` in backends/tidl/worker.py; `_checked_graph` in cli.py (now also before `compile`); `newest_opset` in the backend interface; export section in docs/*/own-model.md.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run pytest -q tests/test_compile.py -k forms`.
+- Decision: D-056. Artifacts compiled before get a new key.
+- Checked later: four models with the new defaults load in the board's own runtime under emulation, up to `/dev/mem`: `bash scripts/board-image-test.sh artifacts/<name>/<key> ...`. A fresh clone gives the same key.
+- Open/problem: GlobalAveragePool over 56x56 stays on the CPU (one node in MobileNet v3 small).

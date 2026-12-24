@@ -94,6 +94,16 @@ ayrılma zaman kaybettirir. Ne yapılabilir:
 
 ## 4. Cevapları kontrol et
 
+Önce birkaç görüntüye kendin bak. `try`, nesneleri veya sınıfları adıyla yazar;
+`--draw` kutuları çizilmiş kopyalar kaydeder:
+
+```bash
+uv run gemlift try examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --image photo.jpg --draw
+```
+
+Bu PC'de emülasyonda çalışır. `--on cpu` derlemenin etkilemediği cevabı,
+`--on board` kartın cevabını gösterir.
+
 `compile` çıktısının son satırları emülasyonu düz CPU ile karşılaştırır. Bu
 modelde en düşük korelasyon 0,80'dir ve `compile` uyarır. Durum göründüğünden
 kötüdür: on görüntüde CPU 307 yerde emindir, derlenmiş model bunların hiçbirinde
