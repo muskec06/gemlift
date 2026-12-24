@@ -17,7 +17,7 @@ import typer
 
 from gemlift import __version__, answers
 from gemlift.accuracy import LabelError
-from gemlift.agreement import AgreementError, measure_agreement
+from gemlift.agreement import AgreementError, measure_agreement, score_agreement
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.baseline import (
     CompareError,
@@ -36,7 +36,7 @@ from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
 from gemlift.model.create import CreateError, Pixels, build_manifest, default_name, is_url, manifest_text
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import Graph, GraphError, input_problems, read_graph
-from gemlift.model.images import digest, fetch_images, image_paths
+from gemlift.model.images import digest, fetch_images, image_paths, label_file
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
@@ -45,7 +45,7 @@ from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
-from gemlift.scoring import image_outputs, load_test, run_on_pc, score_outputs
+from gemlift.scoring import image_outputs, load_test, run_on_pc, score_boxes_on_pc, score_outputs
 from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
@@ -303,6 +303,21 @@ def agreement_command(
         typer.echo("note: under 100 images the numbers can mislead")
 
 
+def _tune_measure(
+    path: Path, manifest: ModelManifest, images: Path | None, models_dir: Path, vendor_dir: Path
+) -> Callable[[Path], tuple[float, str]] | None:
+    """How `tune` scores a compiled model. Missing images or labels are reported here, before the long compiles."""
+    source = images or (path.parent / manifest.test_set if manifest.test_set else None)
+    if source and manifest.task == "classification":
+        counted = image_paths(source, models_dir)
+        return lambda folder: score_agreement(folder, counted, vendor_dir)
+    if manifest.detection and manifest.test_set:
+        image_paths(path.parent / manifest.test_set, models_dir)
+        label_file(path.parent / manifest.test_set, models_dir)
+        return lambda folder: score_boxes_on_pc(path, models_dir, vendor_dir, folder)
+    return None
+
+
 @app.command("tune")
 def tune_command(
     manifest: Path = typer.Argument(..., help="Path to gemlift.yaml; needs a calibration_set."),
@@ -320,13 +335,22 @@ def tune_command(
         if model.calibration_set is None:
             raise SchemaError(manifest, ["calibration_set: not set; tune needs typical images"])
         calibration = image_paths(manifest.parent / model.calibration_set, models_dir)
-        source = images or (manifest.parent / model.test_set if model.test_set else None)
-        counted = image_paths(source, models_dir) if source and model.task == "classification" else []
+        measure = _tune_measure(manifest, model, images, models_dir, vendor_dir)
         trials: list[Trial] = []
-        for trial in try_settings(model, calibration, counted, models_dir, vendor_dir, artifacts_dir, _started):
+        for trial in try_settings(model, calibration, measure, models_dir, vendor_dir, artifacts_dir, _started):
             typer.echo(f"{trial.name}: {trial.text}")
             trials.append(trial)
-    except (SchemaError, FetchError, GraphError, ToolchainError, ArtifactError, AgreementError, OSError) as exc:
+    except (
+        SchemaError,
+        FetchError,
+        GraphError,
+        ToolchainError,
+        ArtifactError,
+        AgreementError,
+        LabelError,
+        OSError,
+        ValueError,
+    ) as exc:
         _fail(exc)
     best = choose(trials)
     if best is None:

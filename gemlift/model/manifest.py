@@ -56,8 +56,10 @@ class CompileSettings(Strict):
 class DetectionOutput(Strict):
     """How to read the outputs of a detection model."""
 
-    format: Literal["boxes_labels"]
-    """Two outputs: boxes [n, x1 y1 x2 y2 score] in input pixels and labels [n]."""
+    format: Literal["boxes_labels", "yolox"]
+    """boxes_labels: two outputs, boxes [n, x1 y1 x2 y2 score] in input pixels and labels [n].
+    yolox: the output of the YOLOX authors' models, [1, n, 5 + classes], not decoded.
+    """
     nms_iou: float = Field(gt=0, le=1)
     """Boxes of one class that overlap more than this count as one."""
     classes: tuple[str, ...] = ()

@@ -35,6 +35,12 @@ def measure_agreement(folder: Path, images: list[Path], vendor_dir: Path) -> Agr
     return compare(*sides)
 
 
+def score_agreement(folder: Path, images: list[Path], vendor_dir: Path) -> tuple[float, str]:
+    """For `tune`."""
+    kept = measure_agreement(folder, images, vendor_dir)
+    return kept.best / kept.images, f"same best class in {kept.best} of {kept.images} images"
+
+
 def compare(cpu: "list[Any]", emulation: "list[Any]") -> Agreement:
     best = best_five = 0
     for expected, actual in zip(cpu, emulation, strict=True):

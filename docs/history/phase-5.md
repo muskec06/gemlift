@@ -58,3 +58,9 @@
 - Next step will use: results/ of the first board run; without a board, the first row of docs/backlog.md.
 - Run: `uv run gemlift tune examples/mobilenet-v2/gemlift.yaml` (about 5 minutes); expect 48, 88 and 92 of 100 and `best: 16 bit`.
 - Decision: D-057, D-058.
+
+### phase-7/01 classification in the package — done (this commit)
+- What exists: gemlift/apps/shell.py (`App`, `main`) shared by apps/detect.py and apps/classify.py; gemlift/classes.py (`best_classes`, `read_labels`); manifest section `classification`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift package examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --version 1.0.0 --maintainer "You <you@example.com>"`
+- Decision: D-059, D-060.

@@ -14,7 +14,7 @@ import numpy as np
 from gemlift.accuracy import LabelError, Labels, accuracy_measurements, evaluate, read_coco
 from gemlift.backends import get_backend
 from gemlift.board import load_profile
-from gemlift.boxes import read_boxes_labels
+from gemlift.boxes import read_boxes
 from gemlift.classes import Guess, best_classes, read_labels
 from gemlift.model.fetch import label_text
 from gemlift.model.images import digest, image_paths, label_file
@@ -73,6 +73,15 @@ def run_on_pc(
     return {**same, "board": None, "versions": {}, "runtime": runtime, "user": "", "ran_on": place}
 
 
+def score_boxes_on_pc(manifest_path: Path, models_dir: Path, vendor_dir: Path, folder: Path) -> tuple[float, str]:
+    """For `tune`: mAP of a detection model in emulation."""
+    test = load_test(manifest_path, folder, models_dir)
+    with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
+        run_on_pc(folder, test.images, Path(work), "emulation", vendor_dir)
+        value = score_outputs(test, Path(work))[0].value
+    return value, f"mAP@0.5 {value} on {len(test.images)} images"
+
+
 def image_outputs(out: Path, index: int) -> list[Any]:
     """The outputs for the image number `index`, as run_on_pc and run_on_board write them."""
     files = out.glob(f"{index:04d}-*.npy")
@@ -89,13 +98,12 @@ def score_outputs(test: Test, out: Path) -> tuple[Measurement, ...]:
 
 
 def _score_boxes(test: Test, labels: Labels, outputs: "Iterable[list[Any]]") -> dict[str, float]:
-    if test.manifest.detection is None:
+    how = test.manifest.detection
+    if how is None:
         raise ValueError("no section 'detection'")
     letterbox, shape = test.record["preprocessing"]["resize"] == "letterbox", test.record["input"]["shape"]
     found = {
-        image.name: read_boxes_labels(
-            arrays, labels.sizes[image.name], shape, letterbox, test.manifest.detection.nms_iou
-        )
+        image.name: read_boxes(how.format, arrays, labels.sizes[image.name], shape, letterbox, how.nms_iou)
         for image, arrays in zip(test.images, outputs, strict=True)
     }
     return evaluate(found, labels.truths)

@@ -9,7 +9,7 @@ import numpy
 import pytest
 
 from gemlift.accuracy import LabelError, Truth, evaluate, read_coco
-from gemlift.boxes import Box, Found, read_boxes_labels
+from gemlift.boxes import Box, Found, read_boxes
 
 # pycocotools 2.x (COCOeval, bbox) on the data of made_up().
 REF_50 = 0.5390539053905391
@@ -54,13 +54,25 @@ def test_outputs_back_in_image_pixels() -> None:
     boxes = numpy.array([[0, 0, 40, 20, 0.9], [1, 0, 40, 20, 0.8], [0, 0, 40, 20, 0.7], [-1, -1, -1, -1, 0]])
     labels = numpy.array([2, 2, 3, -1])
     # A 200 x 100 image in an 80 x 80 input: letterbox shrinks by 0.4 on both axes.
-    found = read_boxes_labels([boxes, labels], (200, 100), [1, 3, 80, 80], True, 0.45)
+    found = read_boxes("boxes_labels", [boxes, labels], (200, 100), [1, 3, 80, 80], True, 0.45)
     assert [(item.box.label, item.score) for item in found] == [(2, 0.9), (3, 0.7)]
     assert found[0].box[:4] == pytest.approx((0, 0, 100, 50))
-    stretched = read_boxes_labels([boxes, labels], (200, 100), [1, 3, 80, 80], False, 0.45)
+    stretched = read_boxes("boxes_labels", [boxes, labels], (200, 100), [1, 3, 80, 80], False, 0.45)
     assert stretched[0].box[:4] == pytest.approx((0, 0, 100, 25))
     with pytest.raises(ValueError, match="not boxes"):
-        read_boxes_labels([boxes], (200, 100), [1, 3, 80, 80], True, 0.45)
+        read_boxes("boxes_labels", [boxes], (200, 100), [1, 3, 80, 80], True, 0.45)
+
+
+def test_yolox_rows() -> None:
+    # 64 x 32 input: grids of 8 x 4, 4 x 2 and 2 x 1 cells. The last row is the cell x=1, y=0 with step 32.
+    rows = numpy.zeros((1, 42, 7), dtype="float32")
+    rows[0, 41] = [0.5, 0.5, 0, numpy.log(0.5), 0.8, 0.1, 0.5]
+    rows[0, 33] = [0, 0, 0, 0, 0.1, 0.05, 0]  # score 0.005: too low
+    (found,) = read_boxes("yolox", [rows], (128, 64), [1, 3, 32, 64], True, 0.45)
+    assert (found.box.label, found.score) == (1, pytest.approx(0.4))
+    assert found.box[:4] == pytest.approx((64, 16, 128, 48))
+    with pytest.raises(ValueError, match="not YOLOX rows for 64 x 32"):
+        read_boxes("yolox", [rows[:, 1:]], (128, 64), [1, 3, 32, 64], True, 0.45)
 
 
 def test_coco_labels(tmp_path: Path) -> None:

@@ -7,6 +7,9 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+LOWEST_SCORE = 0.01
+"""Rows below are not looked at: there are thousands, nearly all empty."""
+
 
 class Box(NamedTuple):
     """Corners in pixels of the original image."""
@@ -23,24 +26,56 @@ class Found(NamedTuple):
     score: float
 
 
-def read_boxes_labels(
-    outputs: Sequence[Any], size: tuple[int, int], shape: Sequence[int], letterbox: bool, nms_iou: float
+def read_boxes(
+    layout: str, outputs: Sequence[Any], size: tuple[int, int], shape: Sequence[int], letterbox: bool, nms_iou: float
 ) -> list[Found]:
-    """Outputs "boxes [n, x1 y1 x2 y2 score], labels [n]" in input pixels, back in pixels of the original image.
+    """Boxes in pixels of the original image, best first.
 
-    The accelerator suppresses overlapping boxes, the plain model may not, so it
-    is done here for both; on boxes already suppressed it changes little.
+    `layout` is the manifest's detection.format. Overlapping boxes are
+    suppressed here for every layout: the accelerator may have done it already,
+    then it changes little.
     """
-    if len(outputs) != 2 or outputs[0].ndim != 2 or outputs[0].shape[1] != 5 or outputs[1].size != len(outputs[0]):
-        raise ValueError(f"outputs are not boxes [n, 5] and labels [n]: {[list(o.shape) for o in outputs]}")
+    rows = _yolox(outputs, shape) if layout == "yolox" else _boxes_labels(outputs)
     scale_x, scale_y = shape[3] / size[0], shape[2] / size[1]
     if letterbox:
         scale_x = scale_y = min(scale_x, scale_y)
-    found: list[Found] = []
-    for (x1, y1, x2, y2, score), label in zip(outputs[0].tolist(), outputs[1].ravel().tolist(), strict=True):
-        if score > 0 and label >= 0:  # the accelerator fills unused rows with -1
-            found.append(Found(Box(x1 / scale_x, y1 / scale_y, x2 / scale_x, y2 / scale_y, int(label)), score))
+    found = [
+        Found(Box(x1 / scale_x, y1 / scale_y, x2 / scale_x, y2 / scale_y, int(label)), score)
+        for x1, y1, x2, y2, score, label in rows
+    ]
     return suppress(found, nms_iou)
+
+
+def _boxes_labels(outputs: Sequence[Any]) -> list[list[float]]:
+    """From "boxes [n, x1 y1 x2 y2 score], labels [n]" in input pixels."""
+    if len(outputs) != 2 or outputs[0].ndim != 2 or outputs[0].shape[1] != 5 or outputs[1].size != len(outputs[0]):
+        raise ValueError(f"outputs are not boxes [n, 5] and labels [n]: {[list(o.shape) for o in outputs]}")
+    rows = zip(outputs[0].tolist(), outputs[1].ravel().tolist(), strict=True)
+    return [[*row, label] for row, label in rows if row[4] > 0 and label >= 0]  # unused rows are filled with -1
+
+
+def _yolox(outputs: Sequence[Any], shape: Sequence[int]) -> list[list[float]]:
+    """From "[1, n, center size objectness classes]", one row per cell of grids with steps of 8, 16, 32 (and 64) pixels.
+
+    Objectness and class scores are probabilities already. The best class of a
+    row counts, as in the YOLOX authors' own reading.
+    """
+    height, width = shape[2:]
+    for steps in ((8, 16, 32), (8, 16, 32, 64)):
+        cells = [(x, y, step) for step in steps for y in range(height // step) for x in range(width // step)]
+        if len(outputs) == 1 and outputs[0].ndim == 3 and outputs[0].shape[:2] == (1, len(cells)):
+            break
+    else:
+        raise ValueError(f"outputs are not YOLOX rows for {width} x {height}: {[list(o.shape) for o in outputs]}")
+    rows, grid = np.asarray(outputs[0][0], dtype="float64"), np.array(cells, dtype="float64")
+    if rows.shape[1] < 6:
+        raise ValueError(f"YOLOX rows need 5 + classes values, got {rows.shape[1]}")
+    labels = rows[:, 5:].argmax(axis=1)
+    scores = rows[:, 4] * rows[:, 5:].max(axis=1)
+    keep = scores >= LOWEST_SCORE
+    rows, grid, step = rows[keep], grid[keep], grid[keep, 2:]
+    center, half = (rows[:, :2] + grid[:, :2]) * step, np.exp(rows[:, 2:4]) * step / 2
+    return np.column_stack([center - half, center + half, scores[keep], labels[keep]]).tolist()
 
 
 def suppress(found: Iterable[Found], iou: float) -> list[Found]:

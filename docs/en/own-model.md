@@ -105,8 +105,8 @@ from compiling, `--on board` the board's answer.
 
 The last lines of `compile` compare emulation with the plain CPU. For this
 model the lowest correlation is 0.80 and `compile` warns. That sounds better than
-it is: on ten images the CPU is confident in 307 places, the compiled model in
-none of them. **This model is not usable as compiled here**; it is an example of
+it is: on 100 labelled images the model scores mAP@0.5 0.49 on the CPU and 0.008
+as compiled. **This model is not usable as compiled here**; it is an example of
 what to look for.
 
 The reason is in the weights. The compiler gives each layer one 8-bit scale by
@@ -117,7 +117,7 @@ tried:
 | Setting in `compile.options` | Result |
 | --- | --- |
 | `accuracy_level: 0` | No better |
-| `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, 36 of the 307 places kept; still not usable |
+| `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, mAP@0.5 0.15; still not usable |
 | `tensor_bits: 16` | The compiler had not finished after 17 minutes |
 
 This is not the rule for every model. For MobileNet v2, a classification model,
@@ -140,7 +140,8 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 Take 100 images or more: on ten, the worst setting looked better than the second.
 
 `tune` tries the three on your model and prints the lines for `gemlift.yaml`; allow
-three times the time of `compile`:
+three times the time of `compile`. A detection model with a labelled `test_set` is
+judged by its mAP:
 
 ```bash
 uv run gemlift tune examples/mobilenet-v2/gemlift.yaml
@@ -185,7 +186,8 @@ the compiler may never finish.
 
 - Only ONNX, one image input, batch size 1.
 - `try`, `accuracy` and `package` know detection models with outputs "boxes,
-  labels" and classification models (section `classification`, see
+  labels" (`format: boxes_labels`) or the YOLOX authors' raw output (`format:
+  yolox`, see `examples/yolox-nano/gemlift.yaml`), and classification models (section `classification`, see
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` fills it).
 - `run` and `measure` work with every model; outputs come back as .npy files.
 

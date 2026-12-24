@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from gemlift.apps import classify, detect
-from gemlift.boxes import read_boxes_labels
+from gemlift.boxes import read_boxes
 from gemlift.classes import best_classes, read_labels
 from gemlift.model.fetch import label_text
 from gemlift.model.manifest import ModelManifest
@@ -42,11 +42,12 @@ def answer(
     """One line for one image; for detection also a copy with boxes at `drawing`."""
     if manifest.classification:
         return classify.answer_text(best_classes(outputs, manifest.classification.output == "logits", names))
-    if manifest.detection is None:
+    how = manifest.detection
+    if how is None:
         raise ValueError("no section 'detection' or 'classification'")
     letterbox = record["preprocessing"]["resize"] == "letterbox"
     size = open_upright(str(image)).size
-    found = read_boxes_labels(outputs, size, record["input"]["shape"], letterbox, manifest.detection.nms_iou)
+    found = read_boxes(how.format, outputs, size, record["input"]["shape"], letterbox, how.nms_iou)
     found = [item for item in found if item.score >= min_score]
     if drawing is not None:
         detect.draw(image, found, names, drawing)

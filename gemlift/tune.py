@@ -6,7 +6,6 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import NamedTuple
 
-from gemlift.agreement import measure_agreement
 from gemlift.backends import CompileResult, ToolchainError, get_backend
 from gemlift.board import load_profile
 from gemlift.compile import compile_manifest
@@ -28,13 +27,17 @@ class Trial(NamedTuple):
 def try_settings(
     manifest: ModelManifest,
     calibration: list[Path],
-    counted: list[Path],
+    measure: Callable[[Path], tuple[float, str]] | None,
     models_dir: Path,
     vendor_dir: Path,
     artifacts_dir: Path,
     started: Callable[[Path], None],
 ) -> Iterator[Trial]:
-    """One trial per setting, the fastest first. `counted`: images to count a classifier's answers on."""
+    """One trial per setting, the fastest first.
+
+    `measure`: score and text for a compiled model. Without it the score comes
+    from what `compile` saw on a few calibration images.
+    """
     settings = get_backend(load_profile(manifest.target.board).accelerator.backend).settings_to_try
     varied = {key for options in settings.values() for key in options}
     fixed = {key: value for key, value in manifest.compile.options.items() if key not in varied}
@@ -47,11 +50,7 @@ def try_settings(
             yield Trial(name, options, None, f"did not compile: {exc}")
             continue
         result = CompileResult.model_validate(done.record["result"])
-        if counted:
-            kept = measure_agreement(done.folder, counted, vendor_dir)
-            score, text = kept.best / kept.images, f"same best class in {kept.best} of {kept.images} images"
-        else:
-            score, text = judge(result)
+        score, text = measure(done.folder) if measure else judge(result)
         yield Trial(name, options, score, f"{text}, {result.offloaded} of {result.nodes} nodes, {done.folder}")
 
 

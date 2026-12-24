@@ -189,7 +189,7 @@ def test_new_exports_get_an_explanation(tmp_path: Path) -> None:
     data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
     data["source"] |= {"url": path.as_uri(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     data["input"] = {"name": "x", "shape": SHAPE, "dtype": "float32"}
-    del data["calibration_set"]
+    del data["calibration_set"], data["test_set"]
     manifest = tmp_path / "gemlift.yaml"
     manifest.write_text(yaml.safe_dump(data), encoding="utf-8")
     options = [str(manifest), "--models-dir", str(tmp_path / "models")]
@@ -214,7 +214,7 @@ def test_control_flow_is_named(tmp_path: Path) -> None:
 def test_cli_support(tmp_path: Path) -> None:
     path = save(tmp_path / "small.onnx", [helper.make_node("Softplus", ["x"], ["y"], name="act")])
     data = yaml.safe_load(EXAMPLE.read_text(encoding="utf-8"))
-    del data["calibration_set"]
+    del data["calibration_set"], data["test_set"]
     data["source"] |= {"url": path.as_uri(), "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
     data["input"] = {"name": "x", "shape": SHAPE, "dtype": "float32"}
     manifest = tmp_path / "gemlift.yaml"

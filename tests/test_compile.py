@@ -55,7 +55,7 @@ def manifest(tmp_path: Path) -> Path:
     source = tmp_path / "small.onnx"
     onnx.save(helper.make_model(graph, opset_imports=[helper.make_opsetid("", 11)], ir_version=6), str(source))
     data = yaml.safe_load((ROOT / "examples" / "yolox-nano" / "gemlift.yaml").read_text(encoding="utf-8"))
-    del data["calibration_set"]
+    del data["calibration_set"], data["test_set"]
     data["name"] = "small"
     data["source"] |= {"url": source.as_uri(), "sha256": hashlib.sha256(source.read_bytes()).hexdigest()}
     data["input"] = {"name": "x", "shape": [1, 3, 32, 32], "dtype": "float32"}

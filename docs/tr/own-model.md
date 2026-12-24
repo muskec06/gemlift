@@ -106,8 +106,8 @@ Bu PC'de emülasyonda çalışır. `--on cpu` derlemenin etkilemediği cevabı,
 
 `compile` çıktısının son satırları emülasyonu düz CPU ile karşılaştırır. Bu
 modelde en düşük korelasyon 0,80'dir ve `compile` uyarır. Durum göründüğünden
-kötüdür: on görüntüde CPU 307 yerde emindir, derlenmiş model bunların hiçbirinde
-emin değildir. **Bu model buradaki derlemeyle kullanılamaz**; neye bakman
+kötüdür: etiketli 100 görüntüde modelin mAP@0.5 değeri CPU'da 0,49, derlenmiş
+hâliyle 0,008'dir. **Bu model buradaki derlemeyle kullanılamaz**; neye bakman
 gerektiğini gösteren bir örnektir.
 
 Neden ağırlıklarda. Derleyici varsayılan olarak her katmana tek bir 8 bit ölçek
@@ -117,7 +117,7 @@ bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
 | `compile.options` ayarı | Sonuç |
 | --- | --- |
 | `accuracy_level: 0` | Düzelme yok |
-| `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, 307 yerden 36'sı korunuyor; yine de kullanılamaz |
+| `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, mAP@0.5 0,15; yine de kullanılamaz |
 | `tensor_bits: 16` | Derleyici 17 dakikada bitirmedi |
 
 Bu sonuç her model için geçerli değildir. Bir sınıflandırma modeli olan
@@ -140,7 +140,8 @@ uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets
 En az 100 görüntü kullan: on görüntüde en kötü ayar ikinciden iyi görünmüştü.
 
 `tune` bu üçünü modelinde dener ve `gemlift.yaml` için gereken satırları yazar;
-`compile` süresinin üç katını ayır:
+`compile` süresinin üç katını ayır. Etiketli `test_set`i olan tespit modelini mAP
+ile değerlendirir:
 
 ```bash
 uv run gemlift tune examples/mobilenet-v2/gemlift.yaml
@@ -183,8 +184,9 @@ tanımlanmalıdır; yoksa derleyici hiç bitmeyebilir.
 ## Sınırlar
 
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
-- `try`, `accuracy` ve `package`, çıktısı "kutular, etiketler" olan tespit
-  modellerini ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
+- `try`, `accuracy` ve `package`, çıktısı "kutular, etiketler" (`format:
+  boxes_labels`) veya YOLOX yazarlarının ham çıktısı (`format: yolox`, örnek:
+  `examples/yolox-nano/gemlift.yaml`) olan tespit modellerini ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
   `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` doldurur).
 - `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
 

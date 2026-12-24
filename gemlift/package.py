@@ -125,7 +125,7 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
 def _application(manifest: ModelManifest, models_dir: Path) -> tuple[str, str, dict[str, Any]]:
     """(module in gemlift/apps, what it does, its settings)"""
     if detection := manifest.detection:
-        settings: dict[str, Any] = {"nms_iou": detection.nms_iou, "classes": detection.classes}
+        settings: dict[str, Any] = detection.model_dump(mode="json")
         return "detect", "Finds objects in images", settings
     if classification := manifest.classification:
         settings = {"logits": classification.output == "logits", "classes": class_names(manifest, models_dir)}

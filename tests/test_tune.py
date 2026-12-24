@@ -58,7 +58,7 @@ def test_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, all_fail: bool
         return Agreement(len(images), 9 if folder.name == "wide" else 5, 10)
 
     monkeypatch.setattr(tune, "compile_manifest", compile_manifest)
-    monkeypatch.setattr(tune, "measure_agreement", agreement)
+    monkeypatch.setattr("gemlift.agreement.measure_agreement", agreement)
     monkeypatch.setattr(cli, "_checked_graph", lambda *_: None)
     monkeypatch.setattr(cli, "image_paths", lambda *_: [Path("a.jpg")] * 10)
     result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "mobilenet-v2" / "gemlift.yaml")])
@@ -71,3 +71,21 @@ def test_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, all_fail: bool
         assert result.exit_code == 0, result.output
         assert "16 bit: same best class in 9 of 10 images" in result.output
         assert "best: 16 bit\nset in gemlift.yaml, under compile:\n  options:\n    tensor_bits: 16\n" in result.output
+
+
+def test_detection_is_scored_with_the_labels(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def compile_manifest(manifest: ModelManifest, *_: Any) -> Compiled:
+        name = "wide" if "tensor_bits" in manifest.compile.options else "narrow"
+        return Compiled(Path(name), {"result": compiled(0.9).model_dump()}, reused=False)
+
+    def score(_: Path, __: Path, ___: Path, folder: Path) -> tuple[float, str]:
+        value = 0.45 if folder.name == "wide" else 0.01
+        return value, f"mAP@0.5 {value} on 100 images"
+
+    monkeypatch.setattr(tune, "compile_manifest", compile_manifest)
+    monkeypatch.setattr(cli, "score_boxes_on_pc", score)
+    for name in ("_checked_graph", "image_paths", "label_file"):
+        monkeypatch.setattr(cli, name, lambda *_: None)
+    result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "yolox-nano" / "gemlift.yaml")])
+    assert result.exit_code == 0, result.output
+    assert "16 bit: mAP@0.5 0.45 on 100 images, 2 of 2 nodes, wide\nbest: 16 bit\n" in result.output

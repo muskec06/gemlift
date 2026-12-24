@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from gemlift.apps import shell
-from gemlift.boxes import Found, read_boxes_labels
+from gemlift.boxes import Found, read_boxes
 from gemlift.preprocess import open_upright
 
 
@@ -26,7 +26,7 @@ def _read(
     options: argparse.Namespace,
 ) -> "list[Found]":
     letterbox = record["preprocessing"]["resize"] == "letterbox"
-    found = read_boxes_labels(outputs, size, record["input"]["shape"], letterbox, settings["nms_iou"])
+    found = read_boxes(settings["format"], outputs, size, record["input"]["shape"], letterbox, settings["nms_iou"])
     return [item for item in found if item.score >= options.min_score]
 
 
