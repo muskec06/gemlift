@@ -32,7 +32,7 @@ def fetched_model(manifest: ModelManifest, models_dir: Path) -> Path:
 def fetch_model(manifest: ModelManifest, models_dir: Path) -> list[FetchResult]:
     """Put the verified model, then the files its compile needs, into <models_dir>/<name>/."""
     results: list[FetchResult] = []
-    for file in (manifest.source, *manifest.compile.files.values()):
+    for file in manifest.files:
         target = models_dir / manifest.name / file.filename
         present = target.is_file() and file_sha256(target) == file.sha256
         if not present:

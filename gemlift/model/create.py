@@ -61,9 +61,14 @@ def build_manifest(
     folder: Path,
     board: str,
     sdk: str,
+    labels: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """The manifest for `file` as plain data. `size` is width, height; `folder` is where the manifest goes."""
-    inputs = read_graph(file).inputs
+    """The manifest for `file` as plain data. `size` is width, height; `folder` is where the manifest goes.
+
+    `labels`: url, sha256 and license of a label file.
+    """
+    graph = read_graph(file)
+    inputs = graph.inputs
     if len(inputs) != 1:
         raise CreateError(f"the model has {len(inputs)} inputs, only one is supported")
     shape = _fixed_shape(inputs[0], size)
@@ -87,6 +92,10 @@ def build_manifest(
         },
         "target": {"board": board, "sdk": sdk},
     }
+    if task == "classification":
+        ends = {node.op for node in graph.nodes[-2:]}  # the softmax may be followed by a reshape
+        section: dict[str, Any] = {"output": "probabilities" if "Softmax" in ends else "logits"}
+        data["classification"] = section | ({"labels": labels} if labels else {})
     if images is not None:
         data["calibration_set"] = os.path.relpath(images, folder)
     try:

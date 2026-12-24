@@ -31,7 +31,7 @@ from gemlift.baseline import (
 from gemlift.board import BoardProfile, list_profiles, load_profile
 from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
-from gemlift.download import download
+from gemlift.download import download, file_sha256
 from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
 from gemlift.model.create import CreateError, Pixels, build_manifest, default_name, is_url, manifest_text
 from gemlift.model.fetch import fetched_model
@@ -333,12 +333,13 @@ def package_command(
     version: str = typer.Option(..., help="Version of the package, for example 1.0.0."),
     maintainer: str = typer.Option(..., help="Written into the package: 'Name <e-mail>'."),
     out: Path = typer.Option(Path("out"), help="Output folder."),
+    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and label files."),
 ) -> None:
-    """Build a .deb with the compiled model and an application that finds objects in images."""
+    """Build a .deb with the compiled model and an application that finds objects or names what is on images."""
     try:
         model = load_manifest(manifest)
-        path = build(model, folder, version, maintainer, out)
-    except (SchemaError, ArtifactError, PackageError, OSError) as exc:
+        path = build(model, folder, version, maintainer, out, models_dir)
+    except (SchemaError, FetchError, ArtifactError, PackageError, OSError) as exc:
         _fail(exc)
     typer.echo(f"{path}: {path.stat().st_size / 1e6:.1f} MB")
     typer.echo(f"on the board: sudo apt install ./{path.name}, then {package_name(model.name)} --help")
@@ -447,6 +448,18 @@ class ColorOrder(str, Enum):
     bgr = "BGR"
 
 
+def _local_copy(place: str, folder: Path) -> tuple[str, Path]:
+    """(URL, local file) for a path or an https:// address, which is downloaded into `folder`."""
+    if is_url(place):
+        file = folder / Path(unquote(urlparse(place).path)).name
+        download(place, file, None)
+        return place, file
+    file = Path(place).resolve()
+    if not file.is_file():
+        raise CreateError(f"{place}: no such file")
+    return file.as_uri(), file
+
+
 @model_app.command("init")
 def model_init(
     model: str = typer.Argument(..., help="An .onnx file, or its https:// address."),
@@ -459,6 +472,8 @@ def model_init(
     ),
     images: Path | None = typer.Option(None, help="Folder with 10 or more typical images, to calibrate with."),
     color_order: ColorOrder = typer.Option(ColorOrder.rgb, help="Order of the channels in training."),
+    labels: str | None = typer.Option(None, help="Classification: file or https:// address, one class name a line."),
+    labels_license: str | None = typer.Option(None, help="License of the label file."),
     size: str | None = typer.Option(None, help="WIDTHxHEIGHT, only for a model without a fixed size."),
     name: str | None = typer.Option(None, help="Default: made from the file name."),
     folder: Path = typer.Option(Path("."), help="Where to write gemlift.yaml."),
@@ -475,14 +490,13 @@ def model_init(
             raise CreateError(f"--size {size}: write it as WIDTHxHEIGHT, for example 640x480")
         if images is not None:
             image_paths(images, models_dir)
-        url, file = model, Path(model).resolve()
-        if is_url(model):
-            file = models_dir / name / Path(unquote(urlparse(model).path)).name
-            download(url, file, None)
-        elif not file.is_file():
-            raise CreateError(f"{model}: no such file")
-        else:
-            url = file.as_uri()
+        if labels and (task is not Task.classification or not labels_license):
+            raise CreateError("--labels is for --task classification and needs --labels-license")
+        url, file = _local_copy(model, models_dir / name)
+        label_file: dict[str, str] | None = None
+        if labels and labels_license:
+            label_url, label_path = _local_copy(labels, models_dir / name)
+            label_file = {"url": label_url, "sha256": file_sha256(label_path), "license": labels_license}
         board = load_profile(onboard_doctor.default_board())
         data = build_manifest(
             file,
@@ -497,6 +511,7 @@ def model_init(
             folder,
             board.id,
             board.reference_env.edgeai_sdk,
+            label_file,
         )
         folder.mkdir(parents=True, exist_ok=True)
         path.write_text(manifest_text(data), encoding="utf-8")

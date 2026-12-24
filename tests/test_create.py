@@ -52,6 +52,18 @@ def test_writes_a_manifest_ready_to_compile(tmp_path: Path) -> None:
     assert (code, "exists" in output) == (1, True)
 
 
+def test_labels(tmp_path: Path) -> None:
+    (names := tmp_path / "names.txt").write_text("cat\ndog\n")
+    path = model_file(tmp_path, [1, 3, 32, 32])
+    assert "needs --labels-license" in init(tmp_path, path, *ANSWERS, "--labels", str(names))[1]
+    code, output = init(tmp_path, path, *ANSWERS, "--labels", str(names), "--labels-license", "MIT")
+    assert code == 0, output
+    section = load_manifest(tmp_path / "new" / "gemlift.yaml").classification
+    assert section and section.labels
+    assert (section.output, section.labels.url) == ("logits", names.as_uri())
+    assert (tmp_path / "models" / "my-net-v2" / "names.txt").is_file()
+
+
 def test_asks_what_the_file_does_not_say(tmp_path: Path) -> None:
     path = model_file(tmp_path, [1, 1, "h", "w"])
     code, output = init(tmp_path, path, "--size", "48x32", text="other\n0..1\nMIT\n")

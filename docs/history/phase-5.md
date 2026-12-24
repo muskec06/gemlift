@@ -37,3 +37,10 @@
 - Run: `uv run gemlift agreement artifacts/mobilenet-v2/<key> --images examples/datasets/coco-test.yaml`; expect 88 and 97 of 100.
 - Decision: D-054.
 - Open/problem: 16 bits keep 92 of 100; their cost in time needs a board.
+
+### phase-2/02 follow-up: ten foreign models — done (this commit)
+- What exists: default `add_data_convert_ops: 3` in backends/tidl/compiler.py; `run_worker` writes the log while the tools run; `compile` names it; `model support` warns about Loop/If/Scan.
+- Next step will use: results/ of the first board run; the owner has no board at hand now.
+- Run: `uv run gemlift compile examples/mobilenet-v2/gemlift.yaml`.
+- Decision: D-055. Artifacts compiled before get a new key.
+- Open/problem: SSD models with `Loop` are refused by the vendor's compiler.

@@ -160,8 +160,10 @@ tanımlanmalıdır; yoksa derleyici hiç bitmeyebilir.
 ## Sınırlar
 
 - Yalnızca ONNX, tek görüntü girişi, yığın boyutu 1.
-- `accuracy` ve `package`, çıktısı "kutular, etiketler" olan tespit modellerini
-  bilir. `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
+- `accuracy`, çıktısı "kutular, etiketler" olan tespit modellerini tanır. `package`
+  bunları ve sınıflandırma modellerini tanır (`classification` bölümü, örnek:
+  `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` doldurur).
+- `run` ve `measure` her modelle çalışır; çıktılar .npy dosyası olarak gelir.
 
 ## Derlediğimiz modeller
 

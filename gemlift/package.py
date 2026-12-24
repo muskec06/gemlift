@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Build a .deb with a compiled detection model and the application that uses it. Needs no dpkg."""
+"""Build a .deb with a compiled detection or classification model and the application that uses it. Needs no dpkg."""
 
 import gzip
 import hashlib
@@ -10,9 +10,12 @@ import re
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 from gemlift.board import load_profile
+from gemlift.classes import read_labels
 from gemlift.deploy import PACKAGE, onboard_files
+from gemlift.model.fetch import fetched_file
 from gemlift.model.manifest import ModelManifest
 from gemlift.onboard.artifact import RECORD, read_record
 
@@ -25,14 +28,22 @@ if [ -f {env_file} ]; then . {env_file} > /dev/null; fi
 PYTHONPATH="${{PYTHONPATH:-}}" exec python3 -B /{base}/start.py --package /{base} "$@"
 """
 # Started by path, so that Python does not search the user's current folder.
-MAIN = "from gemlift.apps.detect import main\n\nraise SystemExit(main())\n"
+MAIN = "from gemlift.apps.{app} import main\n\nraise SystemExit(main())\n"
+LABELS = """\
+
+Files: {base}/app.json
+Copyright: the authors of the label file
+License: {license}
+Comment: Class names from {url}
+ SHA256 {sha256}
+"""
 COPYRIGHT = """\
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 
 Files: *
 Copyright: 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 License: Apache-2.0
-Comment: gemlift's on-board code and the detection application.
+Comment: gemlift's on-board code and the application.
 
 Files: {base}/model/*
 Copyright: the authors of the model
@@ -56,31 +67,31 @@ def next_minor(sdk: str) -> str:
     return ".".join([*head, str(int(last) + 1)]) + "~"
 
 
-def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, out: Path) -> Path:
+def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, out: Path, models_dir: Path) -> Path:
     """Write <name>_<version>_all.deb into `out`. The same inputs give the same bytes."""
     record = read_record(folder)
     if not VERSION.fullmatch(version):
         raise PackageError(f"not a Debian version: '{version}' (example: 1.0.0)")
     if not MAINTAINER.fullmatch(maintainer):
         raise PackageError(f"not a maintainer: '{maintainer}' (example: Ada Lovelace <ada@example.com>)")
-    if manifest.detection is None:
-        raise PackageError(f"{manifest.name}: only detection models with a 'detection' section can be packaged")
     if record["model_sha256"] != manifest.source.sha256:
         raise PackageError(f"{folder} was not made from the model of this manifest")
+    app, does, settings = _application(manifest, models_dir)
     name = package_name(manifest.name)
     profile = load_profile(record["board"])
     base = f"usr/lib/{name}"
     files = {f"{base}/{path}": source.read_bytes() for path, source in onboard_files(record["board"]).items()}
-    for path in ("boxes.py", "preprocess.py", "apps/__init__.py", "apps/detect.py"):
+    for path in ("boxes.py", "classes.py", "preprocess.py", "apps/__init__.py", "apps/shell.py", f"apps/{app}.py"):
         files[f"{base}/gemlift/{path}"] = (PACKAGE / path).read_bytes()
     for path in (RECORD, *record["files"]):
         files[f"{base}/model/{path}"] = (folder / path).read_bytes()
-    settings = {"nms_iou": manifest.detection.nms_iou, "classes": manifest.detection.classes}
     files[f"{base}/app.json"] = json.dumps(settings, ensure_ascii=False).encode()
-    files[f"{base}/start.py"] = MAIN.encode()
+    files[f"{base}/start.py"] = MAIN.format(app=app).encode()
     files[f"usr/bin/{name}"] = START.format(env_file=profile.checks.env_file, base=base).encode()
     source = manifest.source
     notice = COPYRIGHT.format(base=base, license=source.license, url=source.url, sha256=source.sha256)
+    if manifest.classification and (labels := manifest.classification.labels):
+        notice += LABELS.format(base=base, license=labels.license, url=labels.url, sha256=labels.sha256)
     files[f"usr/share/doc/{name}/copyright"] = notice.encode()
 
     edge_ai = profile.checks.sdk_package
@@ -95,8 +106,8 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         "Depends": ", ".join(needs),
         "Section": "science",
         "Priority": "optional",
-        "Description": f"{manifest.name} object detection for {profile.name}\n"
-        f" Finds objects in a folder of images with the board's accelerator.\n"
+        "Description": f"{manifest.name} {manifest.task} for {profile.name}\n"
+        f" {does} with the board's accelerator.\n"
         f" Compiled for Edge AI SDK {record['sdk']}, artifact {record['key']}. Built with gemlift.",
     }
     control = "".join(f"{field}: {value}\n" for field, value in fields.items())
@@ -110,6 +121,19 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     target = out / f"{name}_{version}_all.deb"
     target.write_bytes(_ar(members))
     return target
+
+
+def _application(manifest: ModelManifest, models_dir: Path) -> tuple[str, str, dict[str, Any]]:
+    """(module in gemlift/apps, what it does, its settings)"""
+    if detection := manifest.detection:
+        settings: dict[str, Any] = {"nms_iou": detection.nms_iou, "classes": detection.classes}
+        return "detect", "Finds objects in images", settings
+    if classification := manifest.classification:
+        names: list[str] = []
+        if classification.labels:
+            names = read_labels(fetched_file(manifest, classification.labels, models_dir).read_text(encoding="utf-8"))
+        return "classify", "Says what is on images", {"logits": classification.output == "logits", "classes": names}
+    raise PackageError(f"{manifest.name}: needs the section 'detection' or 'classification'")
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:

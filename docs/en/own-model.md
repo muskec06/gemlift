@@ -161,8 +161,10 @@ the compiler may never finish.
 ## Limits
 
 - Only ONNX, one image input, batch size 1.
-- `accuracy` and `package` know detection models with outputs "boxes, labels".
-  `run` and `measure` work with every model; outputs come back as .npy files.
+- `accuracy` knows detection models with outputs "boxes, labels". `package` knows
+  those and classification models (section `classification`, see
+  `examples/mobilenet-v2/gemlift.yaml`; `model init --labels names.txt` fills it).
+- `run` and `measure` work with every model; outputs come back as .npy files.
 
 ## Models we compiled
 

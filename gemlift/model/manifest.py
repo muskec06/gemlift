@@ -64,6 +64,20 @@ class DetectionOutput(Strict):
     """Name of each label, in order."""
 
 
+class LabelFile(RemoteFile):
+    """Text file with one class per line, in the order of the model's output."""
+
+    license: str = Field(min_length=1)
+
+
+class ClassificationOutput(Strict):
+    """How to read the output of a classification model: one score per class."""
+
+    output: Literal["logits", "probabilities"]
+    """Logits: the model does not end in a softmax."""
+    labels: LabelFile | None = None
+
+
 class ModelInput(Strict):
     name: str = Field(min_length=1)
     shape: tuple[PositiveInt, ...] = Field(min_length=1)
@@ -101,23 +115,31 @@ class ModelManifest(Strict):
     target: Target
     compile: CompileSettings = CompileSettings()
     detection: DetectionOutput | None = None
+    classification: ClassificationOutput | None = None
     calibration_set: str | None = None
     test_set: str | None = None
     """Folder of images, or a YAML list of images to download. Relative to the manifest's folder."""
 
     @model_validator(mode="after")
     def _distinct(self) -> "ModelManifest":
-        names = [self.source.filename, *(file.filename for file in self.compile.files.values())]
+        names = [file.filename for file in self.files]
         if len(set(names)) < len(names):
-            raise ValueError("source and compile.files must have different file names")
-        if self.detection and self.task != "detection":
-            raise ValueError("detection: only for models with task: detection")
+            raise ValueError("source, labels and compile.files must have different file names")
+        for task in ("detection", "classification"):
+            if getattr(self, task) and self.task != task:
+                raise ValueError(f"{task}: only for models with task: {task}")
         shape = self.input.shape
         if (self.calibration_set or self.test_set) and (len(shape) != 4 or shape[0] != 1 or shape[1] not in (1, 3)):
             raise ValueError("calibration_set and test_set need input.shape [1, 1 or 3, height, width]")
         if both := sorted(set(self.compile.options) & set(self.compile.files)):
             raise ValueError(f"in both compile.options and compile.files: {', '.join(both)}")
         return self
+
+    @property
+    def files(self) -> list[RemoteFile]:
+        """All files to download for the model itself."""
+        labels = self.classification.labels if self.classification else None
+        return [self.source, *self.compile.files.values(), *([labels] if labels else [])]
 
 
 def load_manifest(path: Path) -> ModelManifest:

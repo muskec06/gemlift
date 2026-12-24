@@ -22,6 +22,12 @@ target:
   sdk: "11.0"
 calibration_set: ../datasets/coco-calibration.yaml
 test_set: ../datasets/coco-test.yaml  # for `gemlift agreement`; its labels are not used
+classification:
+  output: logits
+  labels:
+    url: https://raw.githubusercontent.com/onnx/models/main/validated/vision/classification/synset.txt
+    sha256: acf75ef0abe89694b19056e0796401068b459c457baa30335f240c7692857355
+    license: Apache-2.0  # license of the ONNX model zoo
 compile:
   options:
     # One scale per channel: 88 of 100 images get the best class of the CPU, with one per layer 48.
