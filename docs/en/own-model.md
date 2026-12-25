@@ -46,6 +46,29 @@ to the accelerator. Not tried on Kaggle or Colab yet.
 `--no-flip` is for classes where left and right matter, such as arrows. Photos cut from
 one video look alike: the test then says more than is true, so keep whole videos apart.
 
+## Teach it your own objects
+
+To find where things are, the photos need labels: a box around each object. Label them
+with a program that writes YOLO format, one `photo.txt` for each `photo.jpg`, an empty one
+if nothing is on it. 100 photos or more, with the objects as large and as many as later.
+
+[`training/detect.py`](../../training/detect.py) teaches YOLOX-nano these objects, starting from its authors' weights:
+
+```text
+!pip install -q torch torchvision onnx onnxscript opencv-python-headless loguru thop tqdm
+!wget -q https://raw.githubusercontent.com/muskec06/gemlift/main/training/detect.py
+!python detect.py /kaggle/input/my-photos --classes screw nut --out trained
+!zip -qr trained.zip trained
+```
+
+`--classes` names the numbers 0, 1, 2 ... in the label files. Then, on the PC:
+
+```bash
+uv run gemlift model init trained/model.onnx --like examples/yolox-nano/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
+```
+
+A run on a real set of photos is still being measured.
+
 ## Export from PyTorch
 
 ```python
@@ -295,10 +318,10 @@ learns from every second good photo and tests with the rest.
 
 | [VisA](https://github.com/amazon-science/spot-diff) photos, on the PC, means | `auroc` | `odd_found` | `false_alarms` |
 | --- | --- | --- | --- |
-| 8 products, one per photo: CPU | 0.908 | 0.78 | 0.14 |
-| The same, emulation | 0.914 | 0.79 | 0.12 |
-| 4 products, several loose pieces per photo: CPU | 0.732 | 0.29 | 0.06 |
-| The same, emulation | 0.710 | 0.25 | 0.10 |
+| 8 products, one per photo: CPU | 0.940 | 0.82 | 0.10 |
+| The same, emulation | 0.943 | 0.85 | 0.12 |
+| 4 products, several loose pieces per photo: CPU | 0.784 | 0.40 | 0.08 |
+| The same, emulation | 0.771 | 0.34 | 0.09 |
 
 `auroc` is 1 if every odd photo looks odder than every good one, 0.5 for guessing. So
 it helps where one part lies in the same place under the same light, and it misses

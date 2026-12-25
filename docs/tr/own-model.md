@@ -47,6 +47,30 @@ hızlandırıcıya gidebilir. Kaggle ya da Colab'da henüz denenmedi.
 fotoğraflar birbirine benzer: sınama o zaman gerçekte olduğundan iyi gösterir, bu yüzden
 videoları bütün olarak ayır.
 
+## Kendi nesnelerini öğret
+
+Nesnelerin nerede olduğunu bulmak için fotoğraflara etiket gerekir: her nesnenin
+çevresine bir kutu. YOLO biçiminde yazan bir programla etiketle: her `photo.jpg` için bir
+`photo.txt`, üzerinde bir şey yoksa boş. En az 100 fotoğraf; nesneler sonra olacağı
+büyüklükte ve sayıda olsun.
+
+[`training/detect.py`](../../training/detect.py) bu nesneleri, yazarlarının ağırlıklarından başlayarak YOLOX-nano'ya öğretir:
+
+```text
+!pip install -q torch torchvision onnx onnxscript opencv-python-headless loguru thop tqdm
+!wget -q https://raw.githubusercontent.com/muskec06/gemlift/main/training/detect.py
+!python detect.py /kaggle/input/my-photos --classes screw nut --out trained
+!zip -qr trained.zip trained
+```
+
+`--classes`, etiket dosyalarındaki 0, 1, 2 ... sayılarının adlarıdır. Sonra PC'de:
+
+```bash
+uv run gemlift model init trained/model.onnx --like examples/yolox-nano/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
+```
+
+Gerçek bir fotoğraf kümesiyle ölçüm sürüyor.
+
 ## PyTorch'tan dışa aktar
 
 ```python
@@ -296,10 +320,10 @@ klasörler olan bir klasör alır. Her ikinci sağlam fotoğraftan öğrenir, ka
 
 | [VisA](https://github.com/amazon-science/spot-diff) fotoğrafları, PC'de, ortalamalar | `auroc` | `odd_found` | `false_alarms` |
 | --- | --- | --- | --- |
-| 8 ürün, fotoğrafta bir tane: CPU | 0,908 | 0,78 | 0,14 |
-| Aynısı, emülasyon | 0,914 | 0,79 | 0,12 |
-| 4 ürün, fotoğrafta birkaç dağınık parça: CPU | 0,732 | 0,29 | 0,06 |
-| Aynısı, emülasyon | 0,710 | 0,25 | 0,10 |
+| 8 ürün, fotoğrafta bir tane: CPU | 0,940 | 0,82 | 0,10 |
+| Aynısı, emülasyon | 0,943 | 0,85 | 0,12 |
+| 4 ürün, fotoğrafta birkaç dağınık parça: CPU | 0,784 | 0,40 | 0,08 |
+| Aynısı, emülasyon | 0,771 | 0,34 | 0,09 |
 
 Her kusurlu fotoğraf her sağlamdan daha farklı görünüyorsa `auroc` 1, tahminde 0,5'tir.
 Yani tek parça aynı yerde ve aynı ışıkta duruyorsa işe yarar; dağınık parçalardaki

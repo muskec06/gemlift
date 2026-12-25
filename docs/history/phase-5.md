@@ -184,3 +184,10 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_package.py`
 - Decision: -
+
+### phase-11/05 service — done (this commit)
+- What exists: `UNIT`, `OPTIONS`, `SCRIPTS` in package.py; `video.Lines` (`--keep MB`)
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py -k starts_with`
+- Decision: D-086.
+- Open/problem: No systemd ran the service yet: the unit is checked with systemd-analyze, starting it needs the board.
