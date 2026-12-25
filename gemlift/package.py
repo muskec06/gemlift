@@ -10,13 +10,12 @@ import re
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
 
-from gemlift.answers import class_names
 from gemlift.board import load_profile
 from gemlift.deploy import PACKAGE, onboard_files
 from gemlift.model.manifest import ModelManifest
 from gemlift.onboard.artifact import RECORD, read_record
+from gemlift.tasks import task_of
 
 VERSION = re.compile(r"[0-9][A-Za-z0-9.+~]*(-[A-Za-z0-9.+~]+)?")
 MAINTAINER = re.compile(r"[^<>\n]*[^<>\s] <[^<>@\s]+@[^<>@\s]+>")
@@ -52,7 +51,15 @@ Comment: Compiled from {url}
 """
 
 
-VIDEO = ("apps/track.py", "apps/count.py", "apps/send.py", "apps/video.py", "apps/video.html", "apps/LICENSE.gemscout")
+COMMON = (
+    "boxes.py",
+    "preprocess.py",
+    "tiles.py",
+    *(f"apps/{name}.py" for name in ("__init__", "shell", "track", "count", "send", "video")),
+    "apps/video.html",
+    "apps/LICENSE.gemscout",
+)
+"""Of gemlift itself, for every application."""
 MIT = """\
 
 Files: {base}/gemlift/apps/video.* {base}/gemlift/apps/track.py {base}/gemlift/tiles.py
@@ -84,34 +91,28 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         raise PackageError(f"not a maintainer: '{maintainer}' (example: Ada Lovelace <ada@example.com>)")
     if record["model_sha256"] != manifest.source.sha256:
         raise PackageError(f"{folder} was not made from the model of this manifest")
-    app, does, settings = _application(manifest, models_dir)
+    try:
+        task = task_of(manifest)
+    except ValueError as exc:
+        raise PackageError(str(exc)) from exc
+    app = task.application(manifest, models_dir)
     name = package_name(manifest.name)
     profile = load_profile(record["board"])
     base = f"usr/lib/{name}"
     files = {f"{base}/{path}": source.read_bytes() for path, source in onboard_files(record["board"]).items()}
-    for path in (
-        "boxes.py",
-        "classes.py",
-        "classmap.py",
-        "preprocess.py",
-        "tiles.py",
-        "apps/__init__.py",
-        "apps/shell.py",
-        f"apps/{app}.py",
-        *VIDEO,
-    ):
+    for path in (*COMMON, *app.files, f"apps/{app.module}.py"):
         files[f"{base}/gemlift/{path}"] = (PACKAGE / path).read_bytes()
     for path in (RECORD, *record["files"]):
         files[f"{base}/model/{path}"] = (folder / path).read_bytes()
-    files[f"{base}/app.json"] = json.dumps(settings, ensure_ascii=False).encode()
-    files[f"{base}/start.py"] = MAIN.format(app=app).encode()
+    files[f"{base}/app.json"] = json.dumps(app.settings, ensure_ascii=False).encode()
+    files[f"{base}/start.py"] = MAIN.format(app=app.module).encode()
     files[f"usr/bin/{name}"] = START.format(env_file=profile.checks.env_file, base=base).encode()
     source = manifest.source
     notice = COPYRIGHT.format(base=base, license=source.license, url=source.url, sha256=source.sha256)
-    if manifest.classification and (labels := manifest.classification.labels):
+    if labels := task.label_source(manifest):
         notice += LABELS.format(base=base, license=labels.license, url=labels.url, sha256=labels.sha256)
     notice += MIT.format(base=base) + "".join(
-        f" {line or '.'}\n" for line in (PACKAGE / VIDEO[-1]).read_text(encoding="utf-8").splitlines()
+        f" {line or '.'}\n" for line in (PACKAGE / COMMON[-1]).read_text(encoding="utf-8").splitlines()
     )
     files[f"usr/share/doc/{name}/copyright"] = notice.encode()
 
@@ -125,11 +126,11 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         "Maintainer": maintainer,
         "Installed-Size": str(sum(-(-len(content) // 1024) for content in files.values())),
         "Depends": ", ".join(needs),
-        **({"Suggests": "python3-opencv"} if app != "classify" else {}),
+        **({"Suggests": "python3-opencv"} if app.video else {}),
         "Section": "science",
         "Priority": "optional",
         "Description": f"{manifest.name} {manifest.task} for {profile.name}\n"
-        f" {does} with the board's accelerator.\n"
+        f" {app.does} with the board's accelerator.\n"
         f" Compiled for Edge AI SDK {record['sdk']}, artifact {record['key']}. Built with gemlift.",
     }
     control = "".join(f"{field}: {value}\n" for field, value in fields.items())
@@ -143,19 +144,6 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     target = out / f"{name}_{version}_all.deb"
     target.write_bytes(_ar(members))
     return target
-
-
-def _application(manifest: ModelManifest, models_dir: Path) -> tuple[str, str, dict[str, Any]]:
-    """(module in gemlift/apps, what it does, its settings)"""
-    if detection := manifest.detection:
-        settings: dict[str, Any] = detection.model_dump(mode="json")
-        return "detect", "Finds objects in images", settings
-    if classification := manifest.classification:
-        settings = {"logits": classification.output == "logits", "classes": class_names(manifest, models_dir)}
-        return "classify", "Says what is on images", settings
-    if segmentation := manifest.segmentation:
-        return "segment", "Says what each pixel of images belongs to", segmentation.model_dump(mode="json")
-    raise PackageError(f"{manifest.name}: needs the section 'detection', 'classification' or 'segmentation'")
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:

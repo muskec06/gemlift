@@ -126,3 +126,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --count door=0.5,0,0.5,1`
 - Decision: D-070.
+
+### phase-9/01 tiles — done (this commit)
+- What exists: gemlift/tiles.py (`cut`, `read_tiles`), manifest `detection.tiles`, `--tiles`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy <gemlift.yaml> artifacts/<name>/<key> --on cpu --tiles 2x1`
+- Decision: D-068, D-069.

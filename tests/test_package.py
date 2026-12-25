@@ -296,7 +296,7 @@ def test_refusals(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> No
     ):
         with pytest.raises(PackageError, match=message):
             build(manifest, artifact, version, owner, tmp_path, MODELS)
-    with pytest.raises(PackageError, match="needs the section"):
+    with pytest.raises(PackageError, match="needs one of the sections"):
         build(manifest.model_copy(update={"detection": None}), artifact, "1", OWNER, tmp_path, MODELS)
     assert next_minor("11.0") == "11.1~"
 

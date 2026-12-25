@@ -89,6 +89,7 @@ files of the next phase from this list. Every gate needs a green board run.
 | 7 | Wider use | needs no board, so it runs ahead of the open gates (D-059): classification in the package; `try`; classification accuracy; raw YOLOX output; one page per model |
 | 8 | Lessons from gemscout | equal thresholds; board facts; YOLO labels; video and camera in the package (D-063) |
 | 9 | Small and moving objects | tiles; tracking; counting over lines and in zones; events over the local network (D-068) |
+| 10 | New kinds of work | one module per kind of model; smaller command files; depth; two models in a row; odd ones out (D-075) |
 
 ## 7. Board loop
 

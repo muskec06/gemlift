@@ -16,8 +16,8 @@ from urllib.parse import unquote, urlparse
 
 import typer
 
-from gemlift import __version__, answers
-from gemlift.accuracy import LabelError, read_yolo
+from gemlift import __version__
+from gemlift.accuracy import LabelError
 from gemlift.agreement import AgreementError, measure_agreement, score_agreement
 from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
 from gemlift.baseline import (
@@ -37,7 +37,7 @@ from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
 from gemlift.model.create import CreateError, Pixels, build_manifest, default_name, is_url, manifest_text
 from gemlift.model.fetch import fetched_model
 from gemlift.model.graph import Graph, GraphError, input_problems, read_graph
-from gemlift.model.images import digest, fetch_images, image_paths, label_file
+from gemlift.model.images import digest, fetch_images, image_paths
 from gemlift.model.manifest import missing_optional
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
@@ -48,12 +48,13 @@ from gemlift.report import FILE as MEASUREMENTS
 from gemlift.report import make_report, report_text, timing_measurements, write_report
 from gemlift.schema import SchemaError
 from gemlift.scoring import load_test, run_on_pc, score_on_pc, score_outputs, tile_outputs, tiles_of, with_tiles
+from gemlift.tasks import find_task, task_of
 from gemlift.tune import Trial, choose, try_settings
 
 LOW_CORRELATION = 0.95
+"""Below this `compile` warns (D-046)."""
 MANY_NODES = 5
 """More nodes left on the CPU for the same reason are counted, not listed."""
-"""Below this `compile` warns (D-046)."""
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
 board_app = typer.Typer(no_args_is_help=True, help="Board profiles.")
@@ -206,8 +207,10 @@ def try_command(
     target = _new_folder(out, folder)
     try:
         model = with_tiles(load_manifest(manifest), tiles)
-        record = answers.check(model, folder)
-        names = answers.class_names(model, models_dir)
+        task, record = task_of(model), read_record(folder)
+        if record["model_sha256"] != model.source.sha256:
+            raise ArtifactError(f"{folder} was not made from the model of this manifest")
+        names = task.class_names(model, models_dir)
         images = [path for item in image for path in (image_paths(item, models_dir) if item.is_dir() else [item])]
         if place is Place.board:
             remote = _remote(record["board"], host, user)
@@ -219,7 +222,7 @@ def try_command(
         for index, path in enumerate(images):
             drawing = target / f"{index:04d}-{path.stem}.boxes.png" if draw else None
             outputs = tile_outputs(target, index, tiles_of(model))
-            text = answers.answer(model, record, names, outputs, path, min_score, drawing)
+            text = task.answer(model, record, names, outputs, path, min_score, drawing)
             typer.echo(f"{path.name}: {text}")
             picture = drawing if drawing and drawing.is_file() else path
             entries.append({"image": path.name, "answer": text, "picture": str(picture.resolve())})
@@ -327,14 +330,9 @@ def _tune_measure(
     if source and manifest.task == "classification":
         counted = image_paths(source, models_dir)
         return lambda folder: score_agreement(folder, counted, vendor_dir)
-    if (manifest.detection or manifest.segmentation) and manifest.test_set:
-        images_of_set = image_paths(labelled := path.parent / manifest.test_set, models_dir)
-        if labelled.is_dir():
-            if manifest.detection is None or manifest.detection.points:
-                raise LabelError(f"{labelled}: this needs a list of images with COCO labels")
-            read_yolo(labelled, images_of_set, len(manifest.detection.classes))
-        else:
-            label_file(labelled, models_dir)
+    if manifest.test_set and (task := find_task(manifest)):
+        labelled = path.parent / manifest.test_set
+        task.read_labels(manifest, labelled, image_paths(labelled, models_dir), models_dir)
         return lambda folder: score_on_pc(path, models_dir, vendor_dir, folder)
     return None
 

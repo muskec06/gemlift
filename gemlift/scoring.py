@@ -4,38 +4,24 @@
 
 import hashlib
 import tempfile
-from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
 
-from gemlift.accuracy import LabelError, Labels, accuracy_measurements, evaluate, read_coco, read_yolo
+from gemlift.accuracy import LabelError, accuracy_measurements
 from gemlift.backends import get_backend
 from gemlift.board import load_profile
-from gemlift.classes import Guess, best_classes, read_labels
-from gemlift.classmap import read_class_map
-from gemlift.model.fetch import label_text
-from gemlift.model.images import digest, image_paths, label_file
+from gemlift.model.images import digest, image_paths
 from gemlift.model.manifest import ModelManifest, load_manifest
 from gemlift.onboard.artifact import read_record
-from gemlift.regions import compare_regions, read_regions
 from gemlift.remote_run import input_tensors
 from gemlift.report import Measurement
-from gemlift.tiles import WHOLE, Tiles, parse_tiles, read_tiles
-from gemlift.top import top_scores, true_classes
+from gemlift.tasks import Labelled, task_of
+from gemlift.tiles import WHOLE, Tiles, parse_tiles
 
 
-@dataclass(frozen=True)
-class Test:
-    record: "dict[str, Any]"
-    manifest: ModelManifest
-    images: list[Path]
-    truth: "Labels | list[int] | dict[str, Any]"
-    """Boxes for a detection model, the class of each image for a classification model, maps for segmentation."""
-    names: list[str]
-
+class Test(Labelled):
     @property
     def tiles(self) -> Tiles:
         return tiles_of(self.manifest)
@@ -46,9 +32,10 @@ class Test:
         images = digest(self.images)
         if self.tiles != WHOLE:
             images = hashlib.sha256(f"{images} tiles {self.tiles}".encode()).hexdigest()
-        if not isinstance(self.truth, list):
-            return images
-        return hashlib.sha256(f"{images} {self.truth}".encode()).hexdigest()
+        truth: Any = self.truth
+        if isinstance(truth, list):
+            images = hashlib.sha256(f"{images} {truth}".encode()).hexdigest()
+        return images
 
 
 def tiles_of(manifest: ModelManifest) -> Tiles:
@@ -69,26 +56,12 @@ def load_test(manifest_path: Path, folder: Path, models_dir: Path, tiles: "str |
     manifest, record = with_tiles(load_manifest(manifest_path), tiles), read_record(folder)
     if record["model_sha256"] != manifest.source.sha256:
         raise LabelError(f"{folder} was not made from the model of {manifest_path}")
-    if manifest.test_set is None or not (manifest.detection or manifest.classification or manifest.segmentation):
-        needed = "'detection', 'classification' or 'segmentation'"
-        raise LabelError(f"{manifest_path}: accuracy needs 'test_set' and {needed}")
+    task = task_of(manifest)
+    if manifest.test_set is None:
+        raise LabelError(f"{manifest_path}: accuracy needs 'test_set'")
     source = manifest_path.parent / manifest.test_set
     images = image_paths(source, models_dir)
-    if manifest.classification:
-        text = label_text(manifest, models_dir)
-        return Test(record, manifest, images, true_classes(images, source, text), read_labels(text))
-    if source.is_dir():
-        if manifest.segmentation or (manifest.detection and manifest.detection.points):
-            raise LabelError(
-                f"{source}: accuracy of points and of segmentation needs a list of images with COCO labels"
-            )
-        classes = len(manifest.detection.classes) if manifest.detection else 0
-        return Test(record, manifest, images, read_yolo(source, images, classes), [])
-    path, member = label_file(source, models_dir)
-    if section := manifest.segmentation:
-        regions = read_regions(path, member, [image.name for image in images], section.classes)
-        return Test(record, manifest, images, regions, [])
-    return Test(record, manifest, images, read_coco(path, member, [image.name for image in images]), [])
+    return Test(record, manifest, images, task.read_labels(manifest, source, images, models_dir))
 
 
 def run_on_pc(
@@ -134,44 +107,4 @@ def image_outputs(out: Path, index: int) -> list[Any]:
 
 def score_outputs(test: Test, out: Path) -> tuple[Measurement, ...]:
     outputs = (tile_outputs(out, index, test.tiles) for index in range(len(test.images)))
-    if isinstance(test.truth, Labels):
-        result = _score_boxes(test, test.truth, outputs)
-    elif isinstance(test.truth, dict):
-        result = _score_regions(test, test.truth, outputs)
-    else:
-        result = _score_classes(test, test.truth, outputs)
-    return accuracy_measurements(result, len(test.images))
-
-
-def _score_boxes(test: Test, labels: Labels, outputs: "Iterable[list[list[Any]]]") -> dict[str, float]:
-    how = test.manifest.detection
-    if how is None:
-        raise ValueError("no section 'detection'")
-    found = {
-        image.name: read_tiles(how.format, arrays, labels.sizes[image.name], test.record, how.nms_iou, test.tiles)
-        for image, arrays in zip(test.images, outputs, strict=True)
-    }
-    return evaluate(found, labels.truths, points=bool(how.points))
-
-
-def _score_regions(test: Test, truths: "dict[str, Any]", outputs: "Iterable[list[list[Any]]]") -> dict[str, float]:
-    section, how = test.manifest.segmentation, test.manifest.preprocessing
-    if section is None:
-        raise ValueError("no section 'segmentation'")
-
-    def pairs() -> "Iterator[tuple[Any, Any]]":
-        for image, (arrays,) in zip(test.images, outputs, strict=True):
-            real = truths[image.name]
-            size = real.shape[1], real.shape[0]
-            yield read_class_map(arrays, size, test.manifest.input.shape, how.resize == "letterbox"), real
-
-    return compare_regions(pairs(), len(section.classes))
-
-
-def _score_classes(test: Test, truths: list[int], outputs: "Iterable[list[list[Any]]]") -> dict[str, float]:
-    guesses: list[list[Guess]] = []
-    for (arrays,) in outputs:
-        guesses.append(best_classes(arrays, True, test.names))
-        if (count := int(arrays[0].size)) <= max(truths):
-            raise LabelError(f"a folder stands for class {max(truths)}, the model knows 0 to {count - 1}")
-    return top_scores(guesses, truths)
+    return accuracy_measurements(task_of(test.manifest).score(test, outputs), len(test.images))

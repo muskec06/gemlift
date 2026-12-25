@@ -13,6 +13,7 @@ from gemlift.backends.base import DetectionCheck, OutputCheck
 from gemlift.cli import app
 from gemlift.compile import Compiled
 from gemlift.model import ModelManifest
+from gemlift.tasks import detection
 from gemlift.tune import Trial, choose, judge
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -84,8 +85,10 @@ def test_detection_is_scored_with_the_labels(tmp_path: Path, monkeypatch: pytest
 
     monkeypatch.setattr(tune, "compile_manifest", compile_manifest)
     monkeypatch.setattr(cli, "score_on_pc", score)
-    for name in ("_checked_graph", "image_paths", "label_file"):
-        monkeypatch.setattr(cli, name, lambda *_: None)
+    monkeypatch.setattr(detection, "label_file", lambda *_: (Path("x"), None))
+    monkeypatch.setattr(detection, "read_coco", lambda *_: None)
+    monkeypatch.setattr(cli, "_checked_graph", lambda *_: None)
+    monkeypatch.setattr(cli, "image_paths", lambda *_: [])
     result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "yolox-nano" / "gemlift.yaml")])
     assert result.exit_code == 0, result.output
     assert "16 bit: mAP@0.5 0.45 on 100 images, 2 of 2 nodes, wide\nbest: 16 bit\n" in result.output

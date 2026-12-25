@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
 from gemlift import __version__
 from gemlift.backends import Backend, CompileRequest, ToolchainError, get_backend
@@ -15,6 +15,7 @@ from gemlift.model import ModelManifest
 from gemlift.model.fetch import fetched_file, fetched_model
 from gemlift.model.images import digest
 from gemlift.onboard.artifact import ArtifactError, make_key, read_record, write_record
+from gemlift.tasks import find_task
 
 
 class Compiled(NamedTuple):
@@ -54,7 +55,7 @@ def compile_manifest(
         files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
         box_limits=manifest.detection.accelerator if manifest.detection else None,
         cpu_from=manifest.compile.cpu_from,
-        output=_output_kind(manifest),
+        output=task.output_kind(manifest) if (task := find_task(manifest)) else None,
     )
     toolchain = backend.compile_key(request)
     inputs = {
@@ -93,12 +94,6 @@ def compile_manifest(
     write_record(work, record)
     work.rename(folder)
     return Compiled(folder, read_record(folder), reused=False)
-
-
-def _output_kind(manifest: ModelManifest) -> Literal["boxes_points", "class_map"] | None:
-    if manifest.segmentation:
-        return "class_map"
-    return "boxes_points" if manifest.detection and manifest.detection.points else None
 
 
 def current_commit() -> str | None:

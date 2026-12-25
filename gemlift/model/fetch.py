@@ -39,9 +39,3 @@ def fetch_model(manifest: ModelManifest, models_dir: Path) -> list[FetchResult]:
             download(file.url, target, file.sha256)
         results.append(FetchResult(target, downloaded=not present))
     return results
-
-
-def label_text(manifest: ModelManifest, models_dir: Path) -> str:
-    """Content of a classification model's label file; "" if it has none."""
-    labels = manifest.classification.labels if manifest.classification else None
-    return fetched_file(manifest, labels, models_dir).read_text(encoding="utf-8") if labels else ""
