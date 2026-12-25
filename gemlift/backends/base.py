@@ -65,6 +65,8 @@ class CompileRequest(Strict):
     box_limits: BoxLimits | None = None
     cpu_from: tuple[str, ...] = ()
     """Nodes to leave on the CPU, with all that follow them."""
+    outputs: tuple[str, ...] = ()
+    """Tensors to give out in place of the model's own outputs."""
     output: Literal["boxes_points", "class_map"] | None = None
     """Says how to compare the answers, for outputs that cannot be recognised by their shape."""
 

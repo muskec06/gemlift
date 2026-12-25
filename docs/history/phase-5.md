@@ -145,3 +145,9 @@
 - Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
 - Decision: D-072 to D-074.
 - Open/problem: how long the pose model's box step takes on the board's CPU.
+
+### phase-10/01 tasks — done (this commit)
+- What exists: gemlift/tasks/ (`Task`, `task_of`, `find_task`), base.py describes what a kind must provide
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_tasks.py`
+- Decision: D-075.

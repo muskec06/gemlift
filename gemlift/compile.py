@@ -55,6 +55,7 @@ def compile_manifest(
         files={name: fetched_file(manifest, file, models_dir) for name, file in manifest.compile.files.items()},
         box_limits=manifest.detection.accelerator if manifest.detection else None,
         cpu_from=manifest.compile.cpu_from,
+        outputs=manifest.compile.outputs,
         output=task.output_kind(manifest) if (task := find_task(manifest)) else None,
     )
     toolchain = backend.compile_key(request)

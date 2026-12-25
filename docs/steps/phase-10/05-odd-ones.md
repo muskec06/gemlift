@@ -8,4 +8,4 @@
 
 **Done when:** measured on images that may be used; in the guides in both languages; pushed.
 
-**Out of scope:** marking the place of the fault.
+**Out of scope:** video; marking the place of the fault.

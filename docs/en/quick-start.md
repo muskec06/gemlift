@@ -175,6 +175,24 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > Tried in emulation on the PC, not on the board.
 
+#### What looks different
+
+The package of `examples/mobilenet-v2-odd` learns on the board, from photos of good parts
+taken with the camera and light used later: 10 or more, better 40.
+
+```bash
+sudo gemlift-mobilenet-v2-odd good-photos --learn --out known
+```
+
+```bash
+sudo gemlift-mobilenet-v2-odd new-photos --good known/good.npz --out result
+```
+
+The first command also shows how odd each good photo is among the others; remove bad
+photos and learn again. The second prints `good 0.71` or `odd 1.35`: above 1.00 is
+beyond the limit. What it can find and what not:
+[Find what looks different](own-model.md#find-what-looks-different).
+
 #### Two models in a row
 
 A second model can say more about each object the first one finds. It must be a

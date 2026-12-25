@@ -222,6 +222,32 @@ got 0.523. With few images a rare class weighs as much as a common one.
 (`examples/datasets/coco-pose-test.yaml`); for your own images `try --draw` shows what
 the model finds.
 
+### Find what looks different
+
+`examples/mobilenet-v2-odd` needs no labels and no training: you photograph good
+parts only, and it says which new photo is odd. It compares the feature maps inside
+MobileNet v2, which `compile.outputs` gives out in place of the model's own answer.
+Only how to use it differs from the other models: `accuracy` takes a folder with the
+folder `good` (20 photos or more) and any others, such as `scratch`, as `test_set`. It
+learns from every second good photo and tests with the rest.
+
+| [VisA](https://github.com/amazon-science/spot-diff) photos, on the PC, means | `auroc` | `odd_found` | `false_alarms` |
+| --- | --- | --- | --- |
+| 8 products, one per photo: CPU | 0.908 | 0.78 | 0.14 |
+| The same, emulation | 0.914 | 0.79 | 0.12 |
+| 4 products, several loose pieces per photo: CPU | 0.732 | 0.29 | 0.06 |
+| The same, emulation | 0.710 | 0.25 | 0.10 |
+
+`auroc` is 1 if every odd photo looks odder than every good one, 0.5 for guessing. So
+it helps where one part lies in the same place under the same light, and it misses
+small faults on loose pieces: pcb and cashew yes, capsules and macaroni no. It is no
+replacement for a check that must not miss anything. Per product: 50 good photos to
+learn, 50 good and 60 faulty ones to test.
+
+`anomaly.false_alarms: 0.1` puts the limit where a tenth of the good photos lie beyond
+it; a smaller share finds fewer faults. How to use the package:
+[quick start](quick-start.md), section 6.
+
 ### Keep it on one page
 
 `page` puts what is known about a compiled model into one HTML file: which layers

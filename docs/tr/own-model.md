@@ -222,6 +222,32 @@ biz 0,523 bulduk. Görüntü az olunca nadir bir sınıf, sık görülen kadar a
 (`examples/datasets/coco-pose-test.yaml`). Kendi görüntülerinde modelin ne bulduğunu
 `try --draw` gösterir.
 
+### Farklı görüneni bul
+
+`examples/mobilenet-v2-odd` etiket ve eğitim istemez: yalnız sağlam parçaları
+fotoğraflarsınız, yeni fotoğraflardan hangisinin farklı olduğunu söyler. MobileNet v2'nin
+içindeki özellik haritalarını karşılaştırır; `compile.outputs` bunları modelin kendi
+cevabının yerine dışarı verir. Diğer modellerden yalnız kullanımı farklıdır: `accuracy`,
+`test_set` olarak içinde `good` klasörü (en az 20 fotoğraf) ve `scratch` gibi başka
+klasörler olan bir klasör alır. Her ikinci sağlam fotoğraftan öğrenir, kalanlarla sınar.
+
+| [VisA](https://github.com/amazon-science/spot-diff) fotoğrafları, PC'de, ortalamalar | `auroc` | `odd_found` | `false_alarms` |
+| --- | --- | --- | --- |
+| 8 ürün, fotoğrafta bir tane: CPU | 0.908 | 0.78 | 0.14 |
+| Aynısı, emülasyon | 0.914 | 0.79 | 0.12 |
+| 4 ürün, fotoğrafta birkaç dağınık parça: CPU | 0.732 | 0.29 | 0.06 |
+| Aynısı, emülasyon | 0.710 | 0.25 | 0.10 |
+
+Her kusurlu fotoğraf her sağlamdan daha farklı görünüyorsa `auroc` 1, tahminde 0,5'tir.
+Yani tek parça aynı yerde ve aynı ışıkta duruyorsa işe yarar; dağınık parçalardaki
+küçük kusurları kaçırır: devre kartı ve kaju evet, kapsül ve makarna hayır. Hiçbir
+şeyi kaçırmaması gereken bir kontrolün yerini tutmaz. Ürün başına: öğrenmek için 50
+sağlam, sınamak için 50 sağlam ve 60 kusurlu fotoğraf.
+
+`anomaly.false_alarms: 0.1` sınırı, sağlam fotoğrafların onda biri dışarıda kalacak
+yere koyar; daha küçük pay daha az kusur bulur. Paketin kullanımı:
+[hızlı başlangıç](quick-start.md), bölüm 6.
+
 ### Hepsi tek sayfada
 
 `page`, derlenmiş model hakkında bilinenleri tek bir HTML dosyasına koyar: CPU'da

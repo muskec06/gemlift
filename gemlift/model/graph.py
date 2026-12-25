@@ -97,6 +97,34 @@ def following(path: Path, names: Sequence[str]) -> list[str]:
     return found
 
 
+def with_outputs(path: Path, names: Sequence[str]) -> bytes:
+    """The model with these tensors as its outputs, without the nodes and weights that they do not need."""
+    try:
+        model = shape_inference.infer_shapes(onnx.ModelProto.FromString(path.read_bytes()))
+    except (OSError, DecodeError, shape_inference.InferenceError) as exc:
+        raise GraphError(f"{path}: not a readable ONNX model") from exc
+    graph = model.graph
+    known = {info.name: info for info in (*graph.value_info, *graph.output)}
+    made = {name for node in graph.node for name in node.output}
+    if unknown := sorted(set(names) - (known.keys() & made)):
+        raise GraphError(f"the model has no tensor called {', '.join(unknown)}")
+    needed = set(names)
+    nodes: list[onnx.NodeProto] = []
+    for node in reversed(graph.node):  # in a valid file each node comes after those it uses
+        if needed & set(node.output):
+            nodes.append(node)
+            needed |= set(node.input)
+    kept = [known[name] for name in names]
+    weights = [tensor for tensor in graph.initializer if tensor.name in needed]
+    inputs = [info for info in graph.input if info.name in needed]
+    del graph.node[:], graph.output[:], graph.initializer[:], graph.input[:], graph.value_info[:]
+    graph.node.extend(reversed(nodes))
+    graph.output.extend(kept)
+    graph.initializer.extend(weights)
+    graph.input.extend(inputs)
+    return model.SerializeToString()
+
+
 def read_graph(path: Path) -> Graph:
     try:
         model = onnx.ModelProto.FromString(path.read_bytes())

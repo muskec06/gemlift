@@ -7,6 +7,7 @@ application in gemlift/apps and one entry in TASKS.
 """
 
 from gemlift.model.manifest import ModelManifest
+from gemlift.tasks.anomaly import Anomaly
 from gemlift.tasks.base import Application, Labelled, Task
 from gemlift.tasks.classification import Classification
 from gemlift.tasks.detection import Detection
@@ -14,7 +15,7 @@ from gemlift.tasks.segmentation import Segmentation
 
 __all__ = ["TASKS", "Application", "Labelled", "Task", "find_task", "task_of"]
 
-TASKS: tuple[Task, ...] = (Detection(), Classification(), Segmentation())
+TASKS: tuple[Task, ...] = (Detection(), Classification(), Segmentation(), Anomaly())
 
 
 def find_task(manifest: ModelManifest) -> Task | None:

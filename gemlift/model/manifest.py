@@ -53,6 +53,8 @@ class CompileSettings(Strict):
     """Option name -> a file the option points to."""
     cpu_from: tuple[str, ...] = ()
     """Names of nodes that stay on the CPU, with all nodes that use their results."""
+    outputs: tuple[str, ...] = ()
+    """Tensors inside the model to give out in place of its own outputs; what only those needed is left out."""
 
 
 TileCount = Annotated[int, Field(ge=1, le=8)]
@@ -117,6 +119,13 @@ class SegmentationOutput(Strict):
     """Name of each class, in order. The first one is the background."""
 
 
+class AnomalyOutput(Strict):
+    """Images are compared with photos of good parts. The outputs are feature maps, see compile.outputs."""
+
+    false_alarms: float = Field(default=0.1, gt=0, lt=0.5)
+    """Share of the good photos that may lie beyond the limit. Less finds fewer odd ones."""
+
+
 class ModelInput(Strict):
     name: str = Field(min_length=1)
     shape: tuple[PositiveInt, ...] = Field(min_length=1)
@@ -148,7 +157,7 @@ class Target(Strict):
 
 class ModelManifest(Strict):
     name: str = Field(pattern=NAME_PATTERN)
-    task: Literal["classification", "detection", "segmentation", "keypoint", "other"]
+    task: Literal["classification", "detection", "segmentation", "keypoint", "anomaly", "other"]
     format: Literal["onnx"]
     source: Source
     input: ModelInput
@@ -158,6 +167,7 @@ class ModelManifest(Strict):
     detection: DetectionOutput | None = None
     classification: ClassificationOutput | None = None
     segmentation: SegmentationOutput | None = None
+    anomaly: AnomalyOutput | None = None
     calibration_set: str | None = None
     test_set: str | None = None
     """Folder of images, or a YAML list of images to download. Relative to the manifest's folder."""
@@ -172,6 +182,7 @@ class ModelManifest(Strict):
             ("detection", fits),
             ("classification", "classification"),
             ("segmentation", "segmentation"),
+            ("anomaly", "anomaly"),
         ):
             if getattr(self, section) and self.task != task:
                 raise ValueError(f"{section}: only for models with task: {task}")

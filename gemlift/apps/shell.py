@@ -46,6 +46,10 @@ class App(NamedTuple):
     tiles: Callable[[Settings, argparse.Namespace], Tiles] = lambda settings, options: WHOLE
     about: "Callable[[Any, argparse.Namespace], Answer]" = lambda image, options: Answer({}, "")
     """(first image, options) -> what else the result says at its top, and the summary after 'ran on'."""
+    judge: "Callable[[list[Any], dict[str, Any], Settings, argparse.Namespace], tuple[list[Any], str]]" = (
+        lambda seen, record, settings, options: (seen, "")
+    )
+    """(what `read` gave for all images, record, settings, options) -> the same for `answer`, and a line to say."""
 
 
 def main(app: App, argv: "list[str] | None" = None) -> int:
@@ -72,6 +76,7 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
         settings = _settings(options.package)
         record = read_record(options.package / "model")
         ran_on, more, seen = _run(app, record, settings, options, images)
+        seen, note = app.judge(seen, record, settings, options)
         answers = [app.answer(path, item, settings, options) for path, item in zip(images, seen, strict=True)]
         entries = [{"file": path.name, **answer.fields} for path, answer in zip(images, answers, strict=True)]
         result = {"model": record["name"], "ran_on": ran_on, **more.fields, "images": entries}
@@ -85,7 +90,7 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
     say.write(f"ran on: {ran_on}\n{more.text}")
     for path, answer in zip(images, answers, strict=True):
         say.write(f"{path.name}: {answer.text}\n")
-    say.write(f"written: {options.out / app.result}\n")
+    say.write(f"{note}written: {options.out / app.result}\n")
     say.close()
     return 0
 

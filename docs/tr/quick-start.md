@@ -174,6 +174,24 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > PC'de emülasyonla denendi, kartta denenmedi.
 
+#### Farklı görünen
+
+`examples/mobilenet-v2-odd` paketi kartta öğrenir: sonra da kullanılacak kamera ve
+ışıkla çekilmiş sağlam parça fotoğraflarından, en az 10, daha iyisi 40 tane.
+
+```bash
+sudo gemlift-mobilenet-v2-odd good-photos --learn --out known
+```
+
+```bash
+sudo gemlift-mobilenet-v2-odd new-photos --good known/good.npz --out result
+```
+
+İlk komut, her sağlam fotoğrafın diğerleri arasında ne kadar farklı durduğunu da
+gösterir; kötü fotoğrafları çıkarıp yeniden öğretin. İkincisi `good 0.71` ya da `odd 1.35`
+yazar: 1.00'ın üstü sınırın dışıdır. Neyi bulup neyi bulamadığı:
+[Farklı görüneni bul](own-model.md#farklı-görüneni-bul).
+
 #### Art arda iki model
 
 İkinci bir model, ilkinin bulduğu her nesne hakkında daha fazlasını söyleyebilir. İlki

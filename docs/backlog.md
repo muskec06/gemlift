@@ -9,6 +9,7 @@ What needs neither board nor owner became phases 7 to 9.
 | Upload to PyPI | `pip install gemlift` instead of a clone | Owner: publishing outside the repo |
 | Upstream patches to T3's docs | Helps every O1 user | Owner said not for now (docs/upstream.md) |
 | Second board | Proves the board interface | Owner: choice of the board |
+| Odd ones in a camera's picture, and where the fault is | A check that runs by itself beside a belt; today photos only | A user with such a camera; the board's speed |
 | Own labels for joints and regions | `accuracy` for them takes only COCO labels today | A user who has such labels |
 
 Weighed and dropped:

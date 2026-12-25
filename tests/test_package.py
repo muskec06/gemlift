@@ -366,6 +366,40 @@ def test_the_application_for_regions(tmp_path: Path, artifact: Path) -> None:
     assert "are for images" in start("street.mp4", "--draw").stderr
 
 
+def test_the_application_for_odd_ones(tmp_path: Path, artifact: Path) -> None:
+    manifest = load_manifest(ROOT / "examples" / "mobilenet-v2-odd" / "gemlift.yaml")
+    record = json.loads((artifact / "artifact.json").read_text())
+    record |= {part: getattr(manifest, part).model_dump(mode="json") for part in ("input", "preprocessing")}
+    write_record(artifact, {**record, "name": manifest.name, "model_sha256": manifest.source.sha256})
+    package = build(manifest, artifact, "1.0.0", OWNER, tmp_path, MODELS)
+    if shutil.which("dpkg-deb") is None:
+        pytest.skip("needs dpkg-deb")
+    subprocess.run(["dpkg-deb", "--extract", str(package), str(tmp_path / "root")], check=True)
+    runtime = re.sub(r"\[numpy\.array.*\]", '[inputs["input"][:, :, ::32, ::32]]', RUNTIME)
+    (tmp_path / "onnxruntime.py").write_text(runtime)
+    for folder, shades in (("good", range(100, 112)), ("new", (105, 200))):
+        (tmp_path / folder).mkdir()
+        for shade in shades:
+            Image.new("RGB", (64, 64), (shade, shade, shade)).save(tmp_path / folder / f"{shade}.png")
+    base = tmp_path / "root/usr/lib/gemlift-mobilenet-v2-odd"
+    command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base)]
+    environment = {**os.environ, "PYTHONPATH": str(tmp_path)}
+
+    def start(*arguments: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([*command, *arguments], cwd=tmp_path, env=environment, capture_output=True, text=True)
+
+    done = start("good", "--learn", "--out", "known")
+    assert "\nlearned from 12 photos: known/good.npz\nwritten: known/odd.json\n" in done.stdout, done.stderr
+    done = start("new", "--good", "known/good.npz")
+    assert re.search(r"\n105.png: good 0\.\d\d\n200.png: odd \d+\.\d\d\nwritten: odd/odd.json\n", done.stdout), (
+        done.stderr
+    )
+    images = json.loads((tmp_path / "odd" / "odd.json").read_text())["images"]
+    assert [(entry["file"], entry["odd"]) for entry in images] == [("105.png", False), ("200.png", True)]
+    assert "at least 10 good photos, got 2" in start("new", "--learn").stderr
+    assert "one of the arguments --learn --good is required" in start("new").stderr
+
+
 def test_refusals(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> None:
     for version, owner, message in (
         ("v1", OWNER, "version"),
@@ -423,6 +457,7 @@ def newest(manifest: ModelManifest) -> Path | None:
         "deeplabv3plus-mobilenetv2",
         "mobilenet-v2",
         "yolox-nano-lite-mobilenet-v2",
+        "mobilenet-v2-odd",
     ],
 )
 def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
@@ -444,9 +479,15 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
         _ar({**members, "data.tar.gz": _tar({"opt/t3-edgeai-env": environment.encode()})})
     )
     (tmp_path / "images").mkdir()
-    shutil.copy(images[0], tmp_path / "images")
+    for image in images[: 12 if manifest.anomaly else 1]:
+        shutil.copy(image, tmp_path / "images")
     unpacked = toolchain.unpack(toolchain.vendor_set(), vendor)
-    clean = CLEAN.replace("VIDEO", VIDEO if name != "mobilenet-v2" else "").replace("PACKAGE", f"gemlift-{name}")
+    clean = CLEAN
+    if manifest.anomaly:
+        clean = clean.replace("images --out", "images --learn --out")
+        clean = clean.replace("VIDEO", "PACKAGE images --good result/good.npz --out result")
+    videos = manifest.task not in ("classification", "anomaly")
+    clean = clean.replace("VIDEO", VIDEO if videos else "").replace("PACKAGE", f"gemlift-{name}")
     clean = clean.replace("MORE", "--tiles 2x1 --count all=0,0,1,0,1,1,0,1" if manifest.detection else "")
     command = ["docker", "run", "--rm", "--network", "host", "--shm-size", "2g", "-v", f"{tmp_path}:/work"]
     command += ["-v", f"{unpacked}:/vendor:ro", "-e", "http_proxy", "-e", "https_proxy"]
@@ -464,8 +505,9 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
         "keypoint": ("detections.json", "objects"),
         "segmentation": ("segments.json", "shares"),
         "classification": ("classes.json", "classes"),
+        "anomaly": ("odd.json", "oddness"),
     }[manifest.task]
-    if name != "mobilenet-v2":
+    if videos:
         assert "\n3 frames, " in done.stdout
         assert len((tmp_path / "result" / f"{file}l").read_text().splitlines()) == 4
     assert json.loads((tmp_path / "result" / file).read_text())["images"][0][field]

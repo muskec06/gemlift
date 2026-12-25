@@ -10,7 +10,7 @@ from typing import Any
 
 from gemlift.backends.base import CompileRequest, CompileResult, CpuNode, OutputCheck, ToolchainError
 from gemlift.backends.tidl.toolchain import PREPROCESS, WORKER, image_tag, run_worker, vendor_set
-from gemlift.model.graph import GraphError, following
+from gemlift.model.graph import GraphError, following, with_outputs
 from gemlift.model.manifest import BoxLimits
 
 CALIBRATION_ITERATIONS = 10
@@ -70,8 +70,10 @@ def compile_key(request: CompileRequest) -> dict[str, Any]:
     vendor = vendor_set()
     limits = {"box_limits": request.box_limits.model_dump()} if request.box_limits else {}
     output = {"output": request.output} if request.output else {}
+    outputs = {"outputs": request.outputs} if request.outputs else {}
     return {
         **limits,
+        **outputs,
         **output,
         "backend": "tidl",
         "release": vendor.list.release,
@@ -92,7 +94,14 @@ def compile_model(request: CompileRequest, out: Path, vendor_dir: Path, log: Pat
         "output": request.output,
     }
     arguments = json.dumps(config)
-    mounts = {"/model.onnx": (request.model, False), "/out": (out, True)}
+    model = request.model
+    if request.outputs:
+        model = log.with_suffix(".onnx")
+        try:
+            model.write_bytes(with_outputs(request.model, request.outputs))
+        except GraphError as exc:
+            raise ToolchainError(f"compile.outputs: {exc}") from exc
+    mounts = {"/model.onnx": (model, False), "/out": (out, True)}
     mounts |= {_inside(path): (path, False) for path in request.files.values()}
     if request.box_limits:
         if BOX_FILE not in request.files:
