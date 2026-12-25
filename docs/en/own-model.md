@@ -41,7 +41,7 @@ training started from. `--license` is for your model: choose what you want to gi
 "See what the accelerator can take". Tried on a PC without a GPU:
 four kinds of circuit board, each good or faulty, 512 photos to learn from and 128 to test
 with. Right were 92.2 % on the CPU and 90.6 % compiled, in emulation; all 100 nodes can go
-to the accelerator. Not tried on Kaggle or Colab yet.
+to the accelerator. The script also ran on Kaggle with a GPU, there with other photos.
 
 `--no-flip` is for classes where left and right matter, such as arrows. Photos cut from
 one video look alike: the test then says more than is true, so keep whole videos apart.
@@ -67,7 +67,17 @@ if nothing is on it. 100 photos or more, with the objects as large and as many a
 uv run gemlift model init trained/model.onnx --like examples/yolox-tiny/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
 ```
 
-A run on a real set of photos is still being measured.
+Tried on Kaggle with a GPU, with the [BCCD](https://github.com/Shenggan/BCCD_Dataset) photos of blood cells (MIT):
+291 photos to learn from, 73 to test with, three classes, 7 minutes.
+
+| mAP@0.5 of the 73 photos | CPU | Compiled to 8 bits, emulation |
+| --- | --- | --- |
+| `--network tiny` (default), 60 epochs | 0.929 | 0.923 |
+| `--network nano`, 25 epochs, on a PC | 0.938 | 0.784 with one scale per channel, 0.058 with one per layer |
+
+Nano is as good before compiling, but loses much more by it; the reason is under
+[Check the answers](#4-check-the-answers). The script writes two parts of the network in another form
+that gives the same numbers; all 273 nodes of tiny can then go to the accelerator.
 
 ## Export from PyTorch
 

@@ -41,7 +41,8 @@ uv run gemlift model init trained/model.onnx --like examples/mobilenet-v2/gemlif
 alabilir, bak" ile sürdür. GPU'suz bir PC'de denendi:
 her biri sağlam ya da kusurlu dört tür devre kartı, öğrenmek için 512, sınamak için 128
 fotoğraf. CPU'da %92,2, derlenmiş halde emülasyonda %90,6 doğru; 100 düğümün hepsi
-hızlandırıcıya gidebilir. Kaggle ya da Colab'da henüz denenmedi.
+hızlandırıcıya gidebilir. Betik Kaggle'da GPU ile de çalıştı, orada başka
+fotoğraflarla.
 
 `--no-flip`, ok gibi sağı solu önemli sınıflar içindir. Aynı videodan kesilen
 fotoğraflar birbirine benzer: sınama o zaman gerçekte olduğundan iyi gösterir, bu yüzden
@@ -69,7 +70,17 @@ büyüklükte ve sayıda olsun.
 uv run gemlift model init trained/model.onnx --like examples/yolox-tiny/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
 ```
 
-Gerçek bir fotoğraf kümesiyle ölçüm sürüyor.
+Kaggle'da GPU ile, [BCCD](https://github.com/Shenggan/BCCD_Dataset) kan hücresi fotoğraflarıyla (MIT) denendi: öğrenmek için
+291, sınamak için 73 fotoğraf, üç sınıf, 7 dakika.
+
+| 73 fotoğrafta mAP@0.5 | CPU | 8 bite derlenmiş, emülasyon |
+| --- | --- | --- |
+| `--network tiny` (varsayılan), 60 epoch | 0,929 | 0,923 |
+| `--network nano`, 25 epoch, bilgisayarda | 0,938 | kanal başına ölçekle 0,784, katman başına ölçekle 0,058 |
+
+Nano derlemeden önce aynı derecede iyi, ama derlenince çok daha fazla kaybediyor; nedeni:
+[Cevapları kontrol et](#4-cevapları-kontrol-et). Betik, ağın iki parçasını aynı sayıları veren
+başka bir biçimde yazar; böylece tiny'nin 273 düğümünün tümü hızlandırıcıya gidebilir.
 
 ## PyTorch'tan dışa aktar
 

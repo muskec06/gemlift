@@ -191,3 +191,10 @@
 - Run: `uv run pytest -q tests/test_package.py -k starts_with`
 - Decision: D-086.
 - Open/problem: Tried with systemd in an Ubuntu 22.04 container: off after installing, retries without a camera, survives an upgrade, gone after purge.
+
+### phase-11/01 train classes — done (this commit)
+- What exists: training/classify.py; `model init --like/--test-images` (`settings_like` in model/create.py)
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_training.py tests/test_create.py`
+- Decision: D-083, D-084, D-085.
+- Open/problem: Ran on Kaggle with a GPU too; not tried on Colab.
