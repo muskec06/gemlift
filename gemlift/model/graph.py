@@ -133,6 +133,9 @@ def read_graph(path: Path) -> Graph:
                 f"{path}: the weights are in a second file; put both in one, "
                 "with external_data=False in torch.onnx.export or with onnx.save(onnx.load(old), new)"
             )
+        if any(not info.type.WhichOneof("value") for info in model.graph.output):
+            with suppress(shape_inference.InferenceError):  # some exporters leave the output's type out
+                model = shape_inference.infer_shapes(model)
         onnx.checker.check_model(model)  # pyright: ignore[reportUnknownMemberType]
     except OSError as exc:
         raise GraphError(f"{path}: {exc.strerror}") from exc

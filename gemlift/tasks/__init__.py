@@ -10,12 +10,13 @@ from gemlift.model.manifest import ModelManifest
 from gemlift.tasks.anomaly import Anomaly
 from gemlift.tasks.base import Application, Labelled, Task
 from gemlift.tasks.classification import Classification
+from gemlift.tasks.depth import Depth
 from gemlift.tasks.detection import Detection
 from gemlift.tasks.segmentation import Segmentation
 
 __all__ = ["TASKS", "Application", "Labelled", "Task", "find_task", "task_of"]
 
-TASKS: tuple[Task, ...] = (Detection(), Classification(), Segmentation(), Anomaly())
+TASKS: tuple[Task, ...] = (Detection(), Classification(), Segmentation(), Depth(), Anomaly())
 
 
 def find_task(manifest: ModelManifest) -> Task | None:

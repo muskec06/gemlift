@@ -29,5 +29,5 @@ Compiled with 11_00_06_00 and 20 calibration images; emulation against the plain
 | MiDaS small | [MIT](https://github.com/isl-org/MiDaS/blob/master/LICENSE), nothing separate said about the weights | v2.1: "10 datasets", not named for the small model. The README's list for MiDaS has [DIML](https://dimlrgbd.github.io/): "You may not use this work for commercial purposes" |
 | fast-depth | Not looked at | NYU Depth V2; terms not looked at |
 
-Not compiled. Owner's choice: MiDaS as an example with this note, a model trained by us
-on data that may be used, or no depth example.
+The owner decided on 2026-12-25 to use MiDaS with a note on its data (D-081): `examples/midas-small`.
+Models trained on ADE20K or Cityscapes may now be used in the same way.

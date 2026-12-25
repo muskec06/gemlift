@@ -366,6 +366,44 @@ def test_the_application_for_regions(tmp_path: Path, artifact: Path) -> None:
     assert "are for images" in start("street.mp4", "--draw").stderr
 
 
+def test_the_application_for_depth(tmp_path: Path, artifact: Path) -> None:
+    manifest = load_manifest(ROOT / "examples" / "midas-small" / "gemlift.yaml")
+    record = json.loads((artifact / "artifact.json").read_text())
+    record |= {part: getattr(manifest, part).model_dump(mode="json") for part in ("input", "preprocessing")}
+    write_record(artifact, {**record, "name": manifest.name, "model_sha256": manifest.source.sha256})
+    package = build(manifest, artifact, "1.0.0", OWNER, tmp_path, MODELS)
+    if shutil.which("dpkg-deb") is None:
+        pytest.skip("needs dpkg-deb")
+    subprocess.run(["dpkg-deb", "--extract", str(package), str(tmp_path / "root")], check=True)
+    (tmp_path / "runtime").mkdir()
+    left = "numpy.repeat([[[4.0, 1.0]]], 128, axis=2).repeat(256, axis=1)"  # the left half is nearer
+    runtime = re.sub(r"\[numpy\.array.*\]", f"[{left}]", RUNTIME)
+    (tmp_path / "runtime" / "onnxruntime.py").write_text(runtime)
+    (tmp_path / "runtime" / "cv2.py").write_text(CV2)
+    Image.new("RGB", (832, 416)).save(tmp_path / "street.png")
+    base = tmp_path / "root/usr/lib/gemlift-midas-small"
+    command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base), "--out", "result"]
+    environment = {**os.environ, "PYTHONPATH": str(tmp_path / "runtime")}
+
+    def start(*arguments: str) -> "subprocess.CompletedProcess[str]":
+        return subprocess.run([*command, *arguments], cwd=tmp_path, env=environment, capture_output=True, text=True)
+
+    done = start("street.png", "--draw", "--maps")
+    assert "\nstreet.png: nearest " in done.stdout, done.stderr
+    near = json.loads((tmp_path / "result" / "depth.json").read_text())["images"][0]["near"]
+    assert [row[0] for row in near] == [1, 1, 1]
+    assert [row[2] for row in near] == [0, 0, 0]
+    gray = Image.open(tmp_path / "result" / "street.near.png")
+    assert (gray.size, gray.getpixel((415, 0)), gray.getpixel((416, 0))) == ((832, 416), 255, 0)
+    assert (tmp_path / "result" / "street.depth.png").is_file()
+    done = start("street.mp4")
+    assert "\n6 frames, " in done.stdout, done.stderr
+    entry = json.loads((tmp_path / "result" / "depth.jsonl").read_text().splitlines()[6])
+    assert (entry["frame"], entry["seconds"]) == (5, 2.5)
+    assert [row[::2] for row in entry["near"]] == [[1, 0]] * 3
+    assert "are for images" in start("street.mp4", "--draw").stderr
+
+
 def test_the_application_for_odd_ones(tmp_path: Path, artifact: Path) -> None:
     manifest = load_manifest(ROOT / "examples" / "mobilenet-v2-odd" / "gemlift.yaml")
     record = json.loads((artifact / "artifact.json").read_text())
@@ -458,6 +496,7 @@ def newest(manifest: ModelManifest) -> Path | None:
         "mobilenet-v2",
         "yolox-nano-lite-mobilenet-v2",
         "mobilenet-v2-odd",
+        "midas-small",
     ],
 )
 def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
@@ -506,6 +545,7 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
         "segmentation": ("segments.json", "shares"),
         "classification": ("classes.json", "classes"),
         "anomaly": ("odd.json", "oddness"),
+        "depth": ("depth.json", "near"),
     }[manifest.task]
     if videos:
         assert "\n3 frames, " in done.stdout

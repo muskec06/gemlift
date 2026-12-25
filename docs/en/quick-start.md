@@ -175,6 +175,14 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > Tried in emulation on the PC, not on the board.
 
+The depth model writes `depth.json`: nearness from 0 to 1 for the image cut into three
+rows and three columns; videos write `depth.jsonl`. `--draw` saves colors, `--maps` gray
+images from 0 (far) to 255 (near):
+
+```bash
+sudo gemlift-midas-small photos --draw --maps --out result
+```
+
 #### What looks different
 
 The package of `examples/mobilenet-v2-odd` learns on the board, from photos of good parts

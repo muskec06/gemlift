@@ -68,11 +68,12 @@ function drawMap(about, width, height, size) {  // a color for each class but th
   const pixels = new ImageData(columns, rows);
   for (let i = 0; i < classes.length; i++) {
     const number = classes.charCodeAt(i);
-    pixels.data.set([...about.colors[number], number ? 150 : 0], 4 * i);
+    pixels.data.set([...about.colors[number], about.shares ? (number ? 150 : 0) : 255], 4 * i);
   }
   layer.width = columns; layer.height = rows;
   layer.getContext("2d").putImageData(pixels, 0, 0);
   pen.drawImage(layer, 0, 0, width, height);
+  if (!about.shares) return [about.text];
   const texts = Object.entries(about.shares).map(([name, share]) => [name, `${name} ${(100 * share).toFixed(1)}%`]);
   texts.forEach(([name, text], index) => {
     const y = index * size * 1.5;

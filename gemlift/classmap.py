@@ -24,7 +24,22 @@ def read_class_map(
     if len(outputs) != 1 or outputs[0].ndim != 4 or len(outputs[0]) != 1:
         raise ValueError(f"output is not [1, 1 or classes, height, width]: {[list(o.shape) for o in outputs]}")
     layers = outputs[0][0]
-    rows, columns = layers.shape[1:]
+    y, x = places(size, shape, layers.shape[1:], letterbox, grid)
+    if len(layers) == 1:
+        return layers[0][y[:, None], x].astype("uint8")
+    # Choosing the pixels first is quicker than the best class of all, if there are fewer of them.
+    return layers[:, y[:, None], x].argmax(axis=0).astype("uint8")
+
+
+def places(
+    size: tuple[int, int],
+    shape: Sequence[int],
+    cells: Sequence[int],
+    letterbox: bool,
+    grid: "tuple[int, int] | None" = None,
+) -> "tuple[Any, Any]":
+    """Rows and columns of an output map with `cells` (rows, columns) for each pixel of the image, or of `grid`."""
+    rows, columns = cells
     scale_x, scale_y = shape[3] / size[0], shape[2] / size[1]
     if letterbox:
         scale_x = scale_y = min(scale_x, scale_y)
@@ -32,11 +47,7 @@ def read_class_map(
     # Middle of each wanted pixel, in the input, then in the output, which may be smaller.
     x = (np.arange(width) + 0.5) * size[0] / width * scale_x * columns / shape[3]
     y = (np.arange(height) + 0.5) * size[1] / height * scale_y * rows / shape[2]
-    x, y = (np.minimum(values.astype("int64"), last - 1) for values, last in ((x, columns), (y, rows)))
-    if len(layers) == 1:
-        return layers[0][y[:, None], x].astype("uint8")
-    # Choosing the pixels first is quicker than the best class of all, if there are fewer of them.
-    return layers[:, y[:, None], x].argmax(axis=0).astype("uint8")
+    return np.minimum(y.astype("int64"), rows - 1), np.minimum(x.astype("int64"), columns - 1)
 
 
 def shares(classes: Any, names: "Sequence[str]") -> "dict[str, float]":

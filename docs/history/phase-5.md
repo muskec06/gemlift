@@ -151,3 +151,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_tasks.py`
 - Decision: D-075.
+
+### phase-10/02 commands — done (this commit)
+- What exists: gemlift/commands/ (board, model, vendor; common.py: `fail`, `checked_graph`); cli.py 481 lines, was 758; help texts identical
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift --help`
+- Decision: D-076 (depth waits for the owner).

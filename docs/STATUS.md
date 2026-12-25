@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** the board run, and the owner's answer for 10/03 (nothing pending without them; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-25 phase 10 interim](reports/2026-12-25-phase-10-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -111,17 +111,24 @@ Rules: CLAUDE.md → "Session routine".
 | --- | --- |
 | [01-tasks](steps/phase-10/01-tasks.md) | done |
 | [02-commands](steps/phase-10/02-commands.md) | done |
-| [03-depth](steps/phase-10/03-depth.md) | waits for the owner: license of the model's training data |
+| [03-depth](steps/phase-10/03-depth.md) | done |
 | [04-chain](steps/phase-10/04-chain.md) | done |
 | [05-odd-ones](steps/phase-10/05-odd-ones.md) | done |
 
 ## Handoff notes (last 3)
 
+### phase-10/03 depth — done (this commit)
+- What exists: gemlift/depthmap.py, tasks/depth.py (`compare`), apps/depth.py, examples/midas-small; `places` in classmap.py
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_depth.py`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-081, D-082 (owner allowed such models and data).
+- Open/problem: Weak outdoors (delta_1 0.59), compiled or not. Compiling takes 12 minutes here with three at once.
+
 ### phase-10/05 odd ones — done (this commit)
 - What exists: gemlift/oddness.py (`describe`, `learn`, `load`), tasks/anomaly.py, apps/odd.py (`App.judge` sees all images at once), `compile.outputs` (`with_outputs` in model/graph.py), examples/mobilenet-v2-odd
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_oddness.py`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-078 to D-080.
 - Open/problem: Good for one part per photo in a fixed place, not for loose pieces (docs/en/own-model.md).
 
@@ -131,12 +138,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run pytest -q tests/test_package.py`
 - Decision: D-077.
 - Open/problem: Two sessions at once on the board's accelerator: untried.
-
-### phase-10/02 commands — done (this commit)
-- What exists: gemlift/commands/ (board, model, vendor; common.py: `fail`, `checked_graph`); cli.py 481 lines, was 758; help texts identical
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run gemlift --help`
-- Decision: D-076 (depth waits for the owner).
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

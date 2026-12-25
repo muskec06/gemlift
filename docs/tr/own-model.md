@@ -222,6 +222,29 @@ biz 0,523 bulduk. Görüntü az olunca nadir bir sınıf, sık görülen kadar a
 (`examples/datasets/coco-pose-test.yaml`). Kendi görüntülerinde modelin ne bulduğunu
 `try --draw` gösterir.
 
+### Yakın ve uzak
+
+`examples/midas-small`, tek kameradan neyin yakın neyin uzak olduğunu gösterir; metre
+vermez: sayılar yalnız aynı görüntü içinde karşılaştırılabilir. `try --draw` görüntüyü renkli
+kaydeder, parlak olan yakındır. Kendi modeliniz için `task: depth` ve büyük sayı daha yakın
+demekse (1 / uzaklık) `depth.larger: near`, değilse `far` yazın.
+
+`accuracy`, her `photo.png` yanında ölçülmüş uzaklıkları içeren bir `photo_depth.npy`
+bulunan bir klasör alır; isterseniz geçerli yerlerde 1 olan bir `photo_depth_mask.npy`
+de olabilir. [DIODE](https://diode-dataset.org/) (MIT) böyle gelir; 40'ar fotoğraf, PC'de:
+
+| `delta_1` / `abs_rel` | CPU, derlenmemiş | Emülasyon |
+| --- | --- | --- |
+| İç mekân | 0,857 / 0,112 | 0,853 / 0,115 |
+| Dış mekân | 0,593 / 0,353 | 0,585 / 0,364 |
+
+`delta_1`, hatası %25'ten az olan piksellerin payı; `abs_rel`, uzaklığa göre ortalama
+hatadır. İkisi de her fotoğrafa ölçek ve kayma uydurulduktan sonra hesaplanır.
+
+Modelin lisansı MIT'dir. Yazarları onu yaklaşık on veri kümesiyle eğitti; saydıklarından
+en az biri (DIML) ticari kullanımı yasaklar. gemlift modeli dağıtmaz, ama paketiniz
+onu içerir: bununla bir şey satmadan önce kontrol edin.
+
 ### Farklı görüneni bul
 
 `examples/mobilenet-v2-odd` etiket ve eğitim istemez: yalnız sağlam parçaları

@@ -119,6 +119,13 @@ class SegmentationOutput(Strict):
     """Name of each class, in order. The first one is the background."""
 
 
+class DepthOutput(Strict):
+    """How near each pixel is, without a unit. One output: [1, h, w] or [1, 1, h, w]."""
+
+    larger: Literal["near", "far"]
+    """What a larger number means. near: the model gives 1 / distance, as MiDaS does."""
+
+
 class AnomalyOutput(Strict):
     """Images are compared with photos of good parts. The outputs are feature maps, see compile.outputs."""
 
@@ -157,7 +164,7 @@ class Target(Strict):
 
 class ModelManifest(Strict):
     name: str = Field(pattern=NAME_PATTERN)
-    task: Literal["classification", "detection", "segmentation", "keypoint", "anomaly", "other"]
+    task: Literal["classification", "detection", "segmentation", "keypoint", "depth", "anomaly", "other"]
     format: Literal["onnx"]
     source: Source
     input: ModelInput
@@ -167,6 +174,7 @@ class ModelManifest(Strict):
     detection: DetectionOutput | None = None
     classification: ClassificationOutput | None = None
     segmentation: SegmentationOutput | None = None
+    depth: DepthOutput | None = None
     anomaly: AnomalyOutput | None = None
     calibration_set: str | None = None
     test_set: str | None = None
@@ -182,6 +190,7 @@ class ModelManifest(Strict):
             ("detection", fits),
             ("classification", "classification"),
             ("segmentation", "segmentation"),
+            ("depth", "depth"),
             ("anomaly", "anomaly"),
         ):
             if getattr(self, section) and self.task != task:

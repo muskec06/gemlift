@@ -174,6 +174,14 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > PC'de emülasyonla denendi, kartta denenmedi.
 
+Derinlik modeli `depth.json` yazar: üç satır ve üç sütuna bölünmüş görüntüde 0'dan 1'e
+yakınlık; videolar `depth.jsonl` yazar. `--draw` renkli, `--maps` 0 (uzak) ile 255 (yakın)
+arasında gri görüntü kaydeder:
+
+```bash
+sudo gemlift-midas-small photos --draw --maps --out result
+```
+
 #### Farklı görünen
 
 `examples/mobilenet-v2-odd` paketi kartta öğrenir: sonra da kullanılacak kamera ve

@@ -222,6 +222,29 @@ got 0.523. With few images a rare class weighs as much as a common one.
 (`examples/datasets/coco-pose-test.yaml`); for your own images `try --draw` shows what
 the model finds.
 
+### Near and far
+
+`examples/midas-small` shows from one camera what is near and what is far, without
+meters: numbers can be compared within one image only. `try --draw` saves the image in
+colors, bright is near. A model of your own needs `task: depth` and
+`depth.larger: near` if larger numbers mean nearer (1 / distance), else `far`.
+
+`accuracy` takes a folder in which each `photo.png` has a `photo_depth.npy` with the
+measured distances, and if you like a `photo_depth_mask.npy` with 1 where they are
+valid. [DIODE](https://diode-dataset.org/) (MIT) comes that way; 40 photos each, on the PC:
+
+| `delta_1` / `abs_rel` | CPU, not compiled | Emulation |
+| --- | --- | --- |
+| Indoors | 0.857 / 0.112 | 0.853 / 0.115 |
+| Outdoors | 0.593 / 0.353 | 0.585 / 0.364 |
+
+`delta_1` is the share of pixels less than 25 % off, `abs_rel` the mean error as a share
+of the distance, both after fitting scale and shift to each photo.
+
+The model is MIT. Its authors trained it on about ten data sets, and at least one they
+list (DIML) forbids commercial use. gemlift does not pass the model on, but your package
+contains it: check this before you sell something with it.
+
 ### Find what looks different
 
 `examples/mobilenet-v2-odd` needs no labels and no training: you photograph good
