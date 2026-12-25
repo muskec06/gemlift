@@ -190,4 +190,4 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_package.py -k starts_with`
 - Decision: D-086.
-- Open/problem: No systemd ran the service yet: the unit is checked with systemd-analyze, starting it needs the board.
+- Open/problem: Tried with systemd in an Ubuntu 22.04 container: off after installing, retries without a camera, survives an upgrade, gone after purge.

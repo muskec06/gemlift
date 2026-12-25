@@ -10,12 +10,13 @@ deploy it, measure it on the board and package it — one command per stage.
 
 | Stage | Command | What you get |
 | --- | --- | --- |
+| Train (optional) | `training/classify.py`, `training/detect.py` on Kaggle, Colab or a PC | a model of your own classes or objects, ready for `gemlift model init` |
 | Check | `gemlift model check`, `fetch`, `support` | manifest validated, model verified, operators that may stay on the CPU listed before compile |
 | Compile | `gemlift vendor fetch`, `compile` | accelerator artifacts built in a pinned vendor container |
 | Look | `gemlift try`, `page` | the model's answers on your images in words, in emulation; one HTML page per model |
 | Deploy | `gemlift deploy`, `run` (not yet tried on the board) | model and runner on the board over SSH, outputs back, with the place it ran |
 | Measure | `gemlift measure`, `accuracy`, `compare` (not yet tried on the board) | latency, accuracy and comparison with a baseline, with proof the accelerator was used |
-| Package | `gemlift package` (not yet tried on the board) | a .deb with the model and an application: finds objects, names what is on images, colors regions, shows near and far, or says what looks different |
+| Package | `gemlift package` (not yet tried on the board) | a .deb with the model and an application: finds objects, names what is on images, colors regions, shows near and far, says what looks different and where, or learns classes from a few photos; can start with the board |
 
 gemlift wraps the Texas Instruments tools; it does not replace them and does
 not redistribute them. OS images are the job of the official
