@@ -54,7 +54,7 @@ Nesnelerin nerede olduğunu bulmak için fotoğraflara etiket gerekir: her nesne
 `photo.txt`, üzerinde bir şey yoksa boş. En az 100 fotoğraf; nesneler sonra olacağı
 büyüklükte ve sayıda olsun.
 
-[`training/detect.py`](../../training/detect.py) bu nesneleri, yazarlarının ağırlıklarından başlayarak YOLOX-nano'ya öğretir:
+[`training/detect.py`](../../training/detect.py) bu nesneleri, yazarlarının ağırlıklarından başlayarak YOLOX-tiny'ye öğretir:
 
 ```text
 !pip install -q torch torchvision onnx onnxscript opencv-python-headless loguru thop tqdm
@@ -66,7 +66,7 @@ büyüklükte ve sayıda olsun.
 `--classes`, etiket dosyalarındaki 0, 1, 2 ... sayılarının adlarıdır. Sonra PC'de:
 
 ```bash
-uv run gemlift model init trained/model.onnx --like examples/yolox-nano/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
+uv run gemlift model init trained/model.onnx --like examples/yolox-tiny/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
 ```
 
 Gerçek bir fotoğraf kümesiyle ölçüm sürüyor.
@@ -184,6 +184,10 @@ bir başkasınınki 11,4'tür; küçük kanallar yok olur. Denediklerimiz:
 | `accuracy_level: 0` | Düzelme yok |
 | `advanced_options:quantization_scale_type: 4`, kanal başına bir ölçek | Daha iyi, mAP@0.5 0,15; yine de kullanılamaz |
 | `tensor_bits: 16` | mAP@0.5 0,48; CPU'daki 0,49'a çok yakın |
+
+Çoğu zaman başka bir model daha iyi çözümdür. YOLOX-tiny'de (`examples/yolox-tiny`)
+derinlemesine (depthwise) katman yoktur: aynı 100 COCO görüntüsünde mAP@0.5 CPU'da 0,567,
+8 bitte, emülasyonda 0,569. İşi nano'nun yaklaşık altı katıdır; karttaki hızı ölçülmedi.
 
 16 bit bu modeli kurtarıyor ama derleme çok daha uzun sürüyor: 20 kalibrasyon
 görüntüsüyle 18 dakikada bitmemişti, durdurduk; gemlift 30 dakikada keser.

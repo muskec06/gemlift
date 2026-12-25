@@ -52,7 +52,7 @@ To find where things are, the photos need labels: a box around each object. Labe
 with a program that writes YOLO format, one `photo.txt` for each `photo.jpg`, an empty one
 if nothing is on it. 100 photos or more, with the objects as large and as many as later.
 
-[`training/detect.py`](../../training/detect.py) teaches YOLOX-nano these objects, starting from its authors' weights:
+[`training/detect.py`](../../training/detect.py) teaches YOLOX-tiny these objects, starting from its authors' weights:
 
 ```text
 !pip install -q torch torchvision onnx onnxscript opencv-python-headless loguru thop tqdm
@@ -64,7 +64,7 @@ if nothing is on it. 100 photos or more, with the objects as large and as many a
 `--classes` names the numbers 0, 1, 2 ... in the label files. Then, on the PC:
 
 ```bash
-uv run gemlift model init trained/model.onnx --like examples/yolox-nano/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
+uv run gemlift model init trained/model.onnx --like examples/yolox-tiny/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --images trained/calibration --test-images trained/test --name my-objects --folder my-objects
 ```
 
 A run on a real set of photos is still being measured.
@@ -182,6 +182,10 @@ tried:
 | `accuracy_level: 0` | No better |
 | `advanced_options:quantization_scale_type: 4`, one scale per channel | Better, mAP@0.5 0.15; still not usable |
 | `tensor_bits: 16` | mAP@0.5 0.48, nearly the CPU's 0.49 |
+
+Often another model is the better answer. YOLOX-tiny (`examples/yolox-tiny`) has no depthwise
+layers: on the same 100 COCO images mAP@0.5 is 0.567 on the CPU and 0.569 in 8 bits,
+in emulation. It is about six times the work of nano; its speed on the board has not been measured.
 
 16 bits rescue this model, but the compiler needs much longer: with the 20
 calibration images it was not done when we stopped it after 18 minutes, and gemlift

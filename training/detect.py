@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
-"""Teach YOLOX-nano your own objects from photos with labels in YOLO format.
+"""Teach YOLOX your own objects from photos with labels in YOLO format.
 
 Runs by itself, without gemlift: on Kaggle, Colab or your computer; a GPU makes
 it many times faster. Needs git and:
@@ -24,12 +24,25 @@ import subprocess
 import sys
 import urllib.request
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 YOLOX = "https://github.com/Megvii-BaseDetection/YOLOX"
 COMMIT = "419778480ab6ec0590e5d3831b3afb3b46ab2aa3"  # 0.3.0
-WEIGHTS = f"{YOLOX}/releases/download/0.1.1rc0/yolox_nano.pth"
-WEIGHTS_SHA256 = "cd28f55fbbc1829f99d9ac9b38a16d259a22889739c8728ea877610201feff7b"
+WEIGHTS = f"{YOLOX}/releases/download/0.1.1rc0"
+
+
+class Network(NamedTuple):
+    width: float
+    depthwise: bool
+    file: str
+    sha256: str
+
+
+NETWORKS = {
+    "tiny": Network(0.375, False, "yolox_tiny.pth", "9de513de589ac98bb92d3bca53b5af7b9acfa9b0bacb831f7999d0f7afaee8f0"),
+    "nano": Network(0.25, True, "yolox_nano.pth", "cd28f55fbbc1829f99d9ac9b38a16d259a22889739c8728ea877610201feff7b"),
+}
+"""Nano is the smaller one, but loses much more when compiled to 8 bits: its depthwise layers are the reason."""
 SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp"}
 SIZE = 416
 GREY = 114
@@ -92,29 +105,29 @@ def split(photos: dict[Path, list[Box]], share: float) -> tuple[list[Path], list
     return sorted(mixed[count:]), sorted(mixed[:count])
 
 
-def fetch(folder: Path) -> Path:
+def fetch(folder: Path, network: Network) -> Path:
     """The authors' code and weights, checked; kept in `folder` for the next run. Returns the weights."""
-    code, weights = folder / "YOLOX", folder / "yolox_nano.pth"
+    code, weights = folder / "YOLOX", folder / network.file
     if not code.exists():
         subprocess.run(["git", "clone", "--quiet", YOLOX, str(code)], check=True)
     subprocess.run(["git", "-C", str(code), "checkout", "--quiet", COMMIT], check=True)
     if not weights.exists():
-        urllib.request.urlretrieve(WEIGHTS, weights)
-    if hashlib.sha256(weights.read_bytes()).hexdigest() != WEIGHTS_SHA256:
+        urllib.request.urlretrieve(f"{WEIGHTS}/{network.file}", weights)
+    if hashlib.sha256(weights.read_bytes()).hexdigest() != network.sha256:
         raise SystemExit(f"error: {weights}: not the expected file; delete it and try again")
     sys.path.insert(0, str(code))
     return weights
 
 
-def build(classes: int, weights: Path) -> Any:
-    """YOLOX-nano with new last layers; everything else starts from the authors' weights (COCO)."""
+def build(classes: int, network: Network, weights: Path) -> Any:
+    """The network with new last layers; everything else starts from the authors' weights (COCO)."""
     import torch
     from yolox.models import YOLOPAFPN, YOLOX, YOLOXHead  # pyright: ignore
 
     sizes = [256, 512, 1024]
     model = YOLOX(
-        YOLOPAFPN(0.33, 0.25, in_channels=sizes, depthwise=True),
-        YOLOXHead(classes, 0.25, in_channels=sizes, depthwise=True),
+        YOLOPAFPN(0.33, network.width, in_channels=sizes, depthwise=network.depthwise),
+        YOLOXHead(classes, network.width, in_channels=sizes, depthwise=network.depthwise),
     )
     for part in model.modules():
         if isinstance(part, torch.nn.BatchNorm2d):
@@ -189,7 +202,7 @@ def train(photos: dict[Path, list[Box]], learn: list[Path], options: argparse.Na
 
     batch = min(16, len(learn))
     data = torch.utils.data.DataLoader(Photos(), batch, True, num_workers=options.workers, drop_last=True)
-    model = build(len(options.classes), weights).to(device).train()
+    model = build(len(options.classes), NETWORKS[options.network], weights).to(device).train()
     total = options.epochs * len(data)
     average = torch.optim.swa_utils.AveragedModel(
         model, avg_fn=lambda old, new, count: old + (new - old) * max(0.002, 1 / (1 + float(count))), use_buffers=True
@@ -225,10 +238,31 @@ def train(photos: dict[Path, list[Box]], learn: list[Path], options: argparse.Na
     return average.module.cpu().eval()
 
 
+def for_the_board(model: Any) -> None:
+    """The same calculation in forms that TI's compiler gives to the accelerator."""
+    import torch
+
+    # Every second pixel four times, then a 3x3 convolution: is one 6x6 convolution with step 2.
+    stem = model.backbone.backbone.stem
+    old = stem.conv.conv
+    new = torch.nn.Conv2d(3, old.out_channels, 6, 2, 2, bias=False)
+    with torch.no_grad():
+        for part, (down, right) in enumerate(((0, 0), (1, 0), (0, 1), (1, 1))):
+            new.weight[:, :, down::2, right::2] = old.weight[:, 3 * part : 3 * part + 3]
+    model.backbone.backbone.stem = torch.nn.Sequential(new, stem.conv.bn, stem.conv.act)
+    # The largest of 5x5, 9x9 or 13x13: is that of 3x3, two, four or six times in a row.
+    for part in list(model.modules()):
+        for name, layer in list(part.named_children()):
+            if isinstance(layer, torch.nn.ModuleList) and all(isinstance(pool, torch.nn.MaxPool2d) for pool in layer):
+                rows = [[torch.nn.MaxPool2d(3, 1, 1)] * (pool.kernel_size // 2) for pool in layer]
+                setattr(part, name, torch.nn.ModuleList(torch.nn.Sequential(*row) for row in rows))
+
+
 def save(model: Any, photos: dict[Path, list[Box]], learn: list[Path], test: list[Path], out: Path) -> None:
     import torch
 
     model.head.decode_in_inference = False  # gemlift reads the network's own numbers
+    for_the_board(model)
     torch.onnx.export(
         model,
         (torch.zeros(1, 3, SIZE, SIZE),),
@@ -255,10 +289,11 @@ def copy(paths: list[Path], folder: Path, photos: "dict[Path, list[Box]] | None"
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Teach YOLOX-nano your own objects.")
+    parser = argparse.ArgumentParser(description="Teach YOLOX your own objects.")
     parser.add_argument("photos", type=Path, help="folder with photos and their labels in YOLO format")
     parser.add_argument("--classes", nargs="+", required=True, help="names of classes 0, 1, 2 ... in the label files")
     parser.add_argument("--out", type=Path, default=Path("trained"), help="new folder (default: %(default)s)")
+    parser.add_argument("--network", choices=list(NETWORKS), default="tiny", help="default: %(default)s")
     parser.add_argument("--epochs", type=int, default=60, help="times each photo is seen (default: %(default)s)")
     parser.add_argument("--test-share", type=float, default=0.2, help="photos kept for the test (default: %(default)s)")
     parser.add_argument("--no-flip", action="store_true", help="if left and right matter, as with arrows or text")
@@ -278,11 +313,12 @@ def main() -> None:
     if missing := [name for name, (known, _) in counts.items() if not known]:
         raise SystemExit(f"error: no object to learn from: {', '.join(missing)}")
     options.downloads.mkdir(parents=True, exist_ok=True)
-    model = train(photos, learn, options, fetch(options.downloads))
+    model = train(photos, learn, options, fetch(options.downloads, NETWORKS[options.network]))
     options.out.mkdir(parents=True)
     save(model, photos, learn, test, options.out)
     (options.out / "labels.txt").write_text("".join(f"{name}\n" for name in options.classes), encoding="utf-8")
-    about = {"photos_learned_and_tested": [len(learn), len(test)], "objects": counts, "epochs": options.epochs}
+    about = {"photos_learned_and_tested": [len(learn), len(test)], "objects": counts, "network": options.network}
+    about["epochs"] = options.epochs
     (options.out / "training.json").write_text(json.dumps(about, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"written: {options.out}")
 
