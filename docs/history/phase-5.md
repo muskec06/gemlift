@@ -132,3 +132,9 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift accuracy <gemlift.yaml> artifacts/<name>/<key> --on cpu --tiles 2x1`
 - Decision: D-068, D-069.
+
+### phase-9/04 events — done (this commit)
+- What exists: gemlift/apps/send.py (`Sender`), `--send HOST:PORT`.
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `<program> street.mp4 --count door=0.5,0,0.5,1 --send 192.168.7.1:9000`
+- Decision: D-071.

@@ -4,7 +4,7 @@ Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
 **Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-24 phase 9 interim](reports/2026-12-24-phase-9-interim.md)
 **Last board run:** none
 **Finished phases:** none
@@ -110,18 +110,24 @@ Rules: CLAUDE.md → "Session routine".
 | Step | State |
 | --- | --- |
 | [01-tasks](steps/phase-10/01-tasks.md) | done |
-| [02-commands](steps/phase-10/02-commands.md) | pending |
-| [03-depth](steps/phase-10/03-depth.md) | pending |
+| [02-commands](steps/phase-10/02-commands.md) | done |
+| [03-depth](steps/phase-10/03-depth.md) | waits for the owner: license of the model's training data |
 | [04-chain](steps/phase-10/04-chain.md) | pending |
 | [05-odd-ones](steps/phase-10/05-odd-ones.md) | pending |
 
 ## Handoff notes (last 3)
 
+### phase-10/02 commands — done (this commit)
+- What exists: gemlift/commands/ (board, model, vendor; common.py: `fail`, `checked_graph`); cli.py 481 lines, was 758; help texts identical
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift --help`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-076 (depth waits for the owner).
+
 ### phase-10/01 tasks — done (this commit)
 - What exists: gemlift/tasks/ (`Task`, `task_of`, `find_task`), base.py describes what a kind must provide
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_tasks.py`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-075.
 
 ### phase-9/05 pose and 06 segmentation — done (this commit)
@@ -130,12 +136,6 @@ Rules: CLAUDE.md → "Session routine".
 - Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
 - Decision: D-072 to D-074.
 - Open/problem: how long the pose model's box step takes on the board's CPU.
-
-### phase-9/04 events — done (this commit)
-- What exists: gemlift/apps/send.py (`Sender`), `--send HOST:PORT`.
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `<program> street.mp4 --count door=0.5,0,0.5,1 --send 192.168.7.1:9000`
-- Decision: D-071.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

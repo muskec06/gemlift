@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 from gemlift import cli
 from gemlift.backends import vendor_sets
 from gemlift.backends.vendor import VendorSet
+from gemlift.commands import vendor as commands
 from gemlift.schema import SchemaError
 
 runner = CliRunner()
@@ -26,7 +27,7 @@ def listing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         files.append({"name": name, "url": source.as_uri(), "purpose": "test"})
     path = tmp_path / "vendor.yaml"
     path.write_text(yaml.safe_dump({"backend": "x", "release": "1", "sdk": ["1"], "license_note": "n", "files": files}))
-    monkeypatch.setattr(cli, "vendor_sets", lambda: [VendorSet(path)])
+    monkeypatch.setattr(commands, "vendor_sets", lambda: [VendorSet(path)])
     return path
 
 

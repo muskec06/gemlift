@@ -3,7 +3,6 @@
 """Command line entry point."""
 
 import json
-import re
 import signal
 import sys
 from collections import Counter
@@ -12,14 +11,13 @@ from datetime import datetime
 from enum import Enum
 from pathlib import Path
 from typing import NoReturn
-from urllib.parse import unquote, urlparse
 
 import typer
 
 from gemlift import __version__
 from gemlift.accuracy import LabelError
 from gemlift.agreement import AgreementError, measure_agreement, score_agreement
-from gemlift.backends import CompileResult, Status, SupportReport, ToolchainError, backends, get_backend, vendor_sets
+from gemlift.backends import CompileResult, ToolchainError
 from gemlift.baseline import (
     CompareError,
     compare,
@@ -29,16 +27,16 @@ from gemlift.baseline import (
     passed,
     write_baseline,
 )
-from gemlift.board import BoardProfile, list_profiles, load_profile
+from gemlift.board import load_profile
+from gemlift.commands.board import board_app
+from gemlift.commands.common import checked_graph, fail
+from gemlift.commands.model import model_app
+from gemlift.commands.vendor import vendor_app
 from gemlift.compile import Compiled, compile_manifest, current_commit
 from gemlift.deploy import DeployError, Remote, deploy
-from gemlift.download import download, file_sha256
-from gemlift.model import FetchError, ModelManifest, fetch_model, load_manifest
-from gemlift.model.create import CreateError, Pixels, build_manifest, default_name, is_url, manifest_text
-from gemlift.model.fetch import fetched_model
-from gemlift.model.graph import Graph, GraphError, input_problems, read_graph
-from gemlift.model.images import digest, fetch_images, image_paths
-from gemlift.model.manifest import missing_optional
+from gemlift.model import FetchError, ModelManifest, load_manifest
+from gemlift.model.graph import GraphError
+from gemlift.model.images import digest, image_paths
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
 from gemlift.package import PackageError, build, package_name
@@ -57,11 +55,8 @@ MANY_NODES = 5
 """More nodes left on the CPU for the same reason are counted, not listed."""
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="Edge AI workflow for T3 Gemstone boards.")
-board_app = typer.Typer(no_args_is_help=True, help="Board profiles.")
 app.add_typer(board_app, name="board")
-model_app = typer.Typer(no_args_is_help=True, help="Model manifests (gemlift.yaml).")
 app.add_typer(model_app, name="model")
-vendor_app = typer.Typer(no_args_is_help=True, help="Pinned vendor tools, downloaded into vendor/.")
 app.add_typer(vendor_app, name="vendor")
 
 
@@ -72,12 +67,6 @@ class Place(str, Enum):
 
 
 MIN_IMAGES = 10
-VENDOR_DIR = typer.Option(Path("vendor"), help="Download folder.")
-
-
-def _fail(error: Exception) -> NoReturn:
-    typer.echo(f"error: {error}", err=True)
-    raise typer.Exit(1)
 
 
 def _version(value: bool) -> None:
@@ -122,7 +111,7 @@ def compile_command(
     """Compile the model for its board's accelerator. Needs Docker."""
     try:
         model = load_manifest(manifest)
-        _checked_graph(manifest, model, models_dir)
+        checked_graph(manifest, model, models_dir)
         images: list[Path] = []
         if not random_calibration:
             if model.calibration_set is None:
@@ -132,7 +121,7 @@ def compile_command(
                 typer.echo(f"note: {len(images)} calibration images; at least {MIN_IMAGES} are recommended")
         done = compile_manifest(model, images, random_calibration, models_dir, vendor_dir, artifacts_dir, _started)
     except (SchemaError, FetchError, GraphError, ToolchainError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(_compile_text(done))
 
 
@@ -147,7 +136,7 @@ def deploy_command(
         remote = _remote(read_record(folder)["board"], host, user)
         sent = deploy(folder, remote)
     except (SchemaError, ArtifactError, DeployError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"{remote.user}@{remote.host}: {'deployed and verified' if sent else 'already there, files verified'}")
 
 
@@ -175,7 +164,7 @@ def run_command(
         remote = _remote(read_record(folder)["board"], host, user)
         record = run_on_board(folder, remote, image, target, sudo, ask_password=_ask(remote))
     except (SchemaError, ArtifactError, DeployError, OSError) as exc:  # OSError: an unreadable image
-        _fail(exc)
+        fail(exc)
     nodes = record["node_runs"]
     typer.echo(f"ran on: {record['ran_on']} ({record['runs']} runs, {record['input']} input, {record['runtime']})")
     typer.echo(f"node runs: {nodes['accelerator']} accelerator, {nodes['cpu']} cpu")
@@ -229,7 +218,7 @@ def try_command(
         said = {"key": record["key"], "ran_on": run["ran_on"], "board": run["board"], "answers": entries}
         (target / ANSWERS).write_text(json.dumps(said, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except (SchemaError, ArtifactError, DeployError, FetchError, ToolchainError, OSError, ValueError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"outputs: {target}")
 
 
@@ -256,7 +245,7 @@ def measure_command(
         report = make_report(record, timing_measurements(record["timing"]), input_id, current_commit())
         path = write_report(report, target)
     except (SchemaError, ArtifactError, DeployError, OSError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"{report_text(report)}\nreport: {path}")
     if report.ran_on == "cpu":
         typer.echo("error: the accelerator was not used", err=True)
@@ -299,7 +288,7 @@ def accuracy_command(
         OSError,
         ValueError,
     ) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"{report_text(report)}\nreport: {path}")
 
 
@@ -314,7 +303,7 @@ def agreement_command(
     try:
         result = measure_agreement(folder, image_paths(images, models_dir), vendor_dir)
     except (SchemaError, ArtifactError, ToolchainError, AgreementError, FetchError, OSError, ValueError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"{result.images} images, emulation on this PC against CPU:")
     typer.echo(f"  same best class: {result.best}")
     typer.echo(f"  CPU's best class among the emulation's best five: {result.best_five}")
@@ -350,7 +339,7 @@ def tune_command(
     """Compile with several settings and show which one keeps the CPU's answers best, in emulation on this PC."""
     try:
         model = load_manifest(manifest)
-        _checked_graph(manifest, model, models_dir)
+        checked_graph(manifest, model, models_dir)
         if model.calibration_set is None:
             raise SchemaError(manifest, ["calibration_set: not set; tune needs typical images"])
         calibration = image_paths(manifest.parent / model.calibration_set, models_dir)
@@ -370,7 +359,7 @@ def tune_command(
         OSError,
         ValueError,
     ) as exc:
-        _fail(exc)
+        fail(exc)
     best = choose(trials)
     if best is None:
         typer.echo("error: no setting worked", err=True)
@@ -400,7 +389,7 @@ def compare_command(
         reference = load_baseline(baseline)
         rows = compare(report, reference)
     except (SchemaError, CompareError, OSError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(comparison_text(rows, report, reference))
     if not passed(rows):
         raise typer.Exit(1)
@@ -419,7 +408,7 @@ def page_command(
         out.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
     except (SchemaError, ArtifactError, OSError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"written: {path}")
 
 
@@ -437,7 +426,7 @@ def package_command(
         model = load_manifest(manifest)
         path = build(model, folder, version, maintainer, out, models_dir)
     except (SchemaError, FetchError, ArtifactError, PackageError, OSError) as exc:
-        _fail(exc)
+        fail(exc)
     typer.echo(f"{path}: {path.stat().st_size / 1e6:.1f} MB")
     typer.echo(f"on the board: sudo apt install ./{path.name}, then {package_name(model.name)} --help")
     typer.echo(f"contains the model, license {model.source.license}: check it before you pass the package on")
@@ -490,267 +479,3 @@ def _compile_text(done: Compiled) -> str:
     if done.record["calibration"].startswith("random:"):
         lines.append(f"calibration {done.record['calibration']}: do not use these artifacts to judge accuracy")
     return "\n".join(lines)
-
-
-@board_app.command("list")
-def board_list() -> None:
-    """List the known boards."""
-    try:
-        profiles = list_profiles()
-    except SchemaError as exc:
-        _fail(exc)
-    for profile in profiles:
-        typer.echo(f"{profile.id}  {profile.name}  ({profile.soc})")
-
-
-@board_app.command("show")
-def board_show(
-    board_id: str = typer.Argument(..., help="Board id, see 'gemlift board list'."),
-    as_json: bool = typer.Option(False, "--json", help="Print the full profile as JSON."),
-) -> None:
-    """Show one board profile."""
-    try:
-        profile = load_profile(board_id)
-    except SchemaError as exc:
-        _fail(exc)
-    if as_json:
-        typer.echo(json.dumps(profile.model_dump(), indent=2))
-    else:
-        typer.echo(_profile_text(profile))
-
-
-def _profile_text(profile: BoardProfile) -> str:
-    env = profile.reference_env
-    rows = [
-        ("id", profile.id),
-        ("name", profile.name),
-        ("soc", profile.soc),
-        ("cpu", profile.cpu),
-        ("accelerator", f"{profile.accelerator.device} (backend: {profile.accelerator.backend})"),
-        ("ram", f"{profile.ram_gb:g} GB"),
-        ("reference", f"{env.os}, Python {env.python}, Edge AI SDK {env.edgeai_sdk}"),
-    ]
-    if profile.ssh:
-        rows.append(("ssh", f"{profile.ssh.user}@{profile.ssh.host_hint or '<host>'}"))
-    if profile.confirm:
-        rows.append(("unconfirmed", ", ".join(profile.confirm)))
-    return "\n".join(f"{key + ':':<13}{value}" for key, value in rows)
-
-
-class Task(str, Enum):
-    classification = "classification"
-    detection = "detection"
-    segmentation = "segmentation"
-    keypoint = "keypoint"
-    other = "other"
-
-
-class ColorOrder(str, Enum):
-    rgb = "RGB"
-    bgr = "BGR"
-
-
-def _local_copy(place: str, folder: Path) -> tuple[str, Path]:
-    """(URL, local file) for a path or an https:// address, which is downloaded into `folder`."""
-    if is_url(place):
-        file = folder / Path(unquote(urlparse(place).path)).name
-        download(place, file, None)
-        return place, file
-    file = Path(place).resolve()
-    if not file.is_file():
-        raise CreateError(f"{place}: no such file")
-    return file.as_uri(), file
-
-
-@model_app.command("init")
-def model_init(
-    model: str = typer.Argument(..., help="An .onnx file, or its https:// address."),
-    task: Task = typer.Option(..., prompt="What does the model do", help="What the model does."),
-    pixels: Pixels = typer.Option(
-        ..., prompt="Pixel values the model was trained with", help="Normalization in training; ask the model's author."
-    ),
-    license_id: str = typer.Option(
-        ..., "--license", prompt="License of the model file, for example Apache-2.0", help="SPDX id or short name."
-    ),
-    images: Path | None = typer.Option(None, help="Folder with 10 or more typical images, to calibrate with."),
-    color_order: ColorOrder = typer.Option(ColorOrder.rgb, help="Order of the channels in training."),
-    labels: str | None = typer.Option(None, help="Classification: file or https:// address, one class name a line."),
-    labels_license: str | None = typer.Option(None, help="License of the label file."),
-    size: str | None = typer.Option(None, help="WIDTHxHEIGHT, only for a model without a fixed size."),
-    name: str | None = typer.Option(None, help="Default: made from the file name."),
-    folder: Path = typer.Option(Path("."), help="Where to write gemlift.yaml."),
-    models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models."),
-) -> None:
-    """Write gemlift.yaml for a model: reads name, shape, type and SHA256 from the file."""
-    path = folder / "gemlift.yaml"
-    name = name or default_name(model)
-    try:
-        if path.exists():
-            raise CreateError(f"{path} exists; choose another --folder")
-        wanted = re.fullmatch(r"([1-9]\d*)x([1-9]\d*)", size) if size else None
-        if size and not wanted:
-            raise CreateError(f"--size {size}: write it as WIDTHxHEIGHT, for example 640x480")
-        if images is not None:
-            image_paths(images, models_dir)
-        if labels and (task is not Task.classification or not labels_license):
-            raise CreateError("--labels is for --task classification and needs --labels-license")
-        url, file = _local_copy(model, models_dir / name)
-        label_file: dict[str, str] | None = None
-        if labels and labels_license:
-            label_url, label_path = _local_copy(labels, models_dir / name)
-            label_file = {"url": label_url, "sha256": file_sha256(label_path), "license": labels_license}
-        board = load_profile(onboard_doctor.default_board())
-        data = build_manifest(
-            file,
-            url,
-            name,
-            task.value,
-            license_id,
-            pixels,
-            color_order.value,
-            (int(wanted[1]), int(wanted[2])) if wanted else None,
-            images,
-            folder,
-            board.id,
-            board.reference_env.edgeai_sdk,
-            label_file,
-        )
-        folder.mkdir(parents=True, exist_ok=True)
-        path.write_text(manifest_text(data), encoding="utf-8")
-        try:
-            manifest = load_manifest(path)
-            fetch_model(manifest, models_dir)
-            _checked_graph(path, manifest, models_dir)
-        except (SchemaError, FetchError, GraphError):
-            path.unlink()
-            raise
-    except (CreateError, SchemaError, FetchError, GraphError, OSError) as exc:
-        _fail(exc)
-    typer.echo(f"{path}: written; input '{manifest.input.name}' {list(manifest.input.shape)} {manifest.input.dtype}")
-    if images is None:
-        typer.echo("note: no --images; compile needs a calibration_set, or --random-calibration 3 for a first try")
-    typer.echo(f"next: gemlift model support {path}, then gemlift compile {path}")
-
-
-@model_app.command("check")
-def model_check(manifest: Path = typer.Argument(..., help="Path to gemlift.yaml.")) -> None:
-    """Validate a manifest. Exit code 1 if something is missing or wrong."""
-    try:
-        model = load_manifest(manifest)
-    except SchemaError as exc:
-        _fail(exc)
-    for note in missing_optional(model):
-        typer.echo(f"note: {note}")
-    typer.echo(f"{model.name}: manifest OK")
-
-
-@model_app.command("fetch")
-def model_fetch(
-    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
-    models_dir: Path = typer.Option(Path("models"), help="Download folder."),
-) -> None:
-    """Download the model and verify its SHA256."""
-    try:
-        model = load_manifest(manifest)
-        results = fetch_model(model, models_dir)
-        sets = {"calibration set": model.calibration_set, "test set": model.test_set}
-        fetched = {name: fetch_images(manifest.parent / path, models_dir) for name, path in sets.items() if path}
-    except (SchemaError, FetchError) as exc:
-        _fail(exc)
-    for result in results:
-        typer.echo(f"{result.path}: {'downloaded, ' if result.downloaded else 'already there, '}SHA256 OK")
-    for name, (count, downloaded) in fetched.items():
-        typer.echo(f"{name}: {count} images, {downloaded} files downloaded")
-
-
-@model_app.command("support")
-def model_support(
-    manifest: Path = typer.Argument(..., help="Path to gemlift.yaml."),
-    models_dir: Path = typer.Option(Path("models"), help="Download folder."),
-    as_json: bool = typer.Option(False, "--json", help="Print every node as JSON."),
-) -> None:
-    """Which operators are expected on the accelerator, before compiling."""
-    try:
-        model = load_manifest(manifest)
-        graph = _checked_graph(manifest, model, models_dir)
-    except (SchemaError, FetchError, GraphError) as exc:
-        _fail(exc)
-    report = get_backend(load_profile(model.target.board).accelerator.backend).support_report(graph)
-    if as_json:
-        typer.echo(report.model_dump_json(indent=2))
-    else:
-        typer.echo(_support_text(f"{model.name} on {model.target.board}", report))
-
-
-def _checked_graph(path: Path, model: ModelManifest, models_dir: Path) -> Graph:
-    """The model's graph, if it fits the manifest and the vendor tools can read it."""
-    graph = read_graph(fetched_model(model, models_dir))
-    problems = input_problems(model.input, graph)
-    newest = get_backend(load_profile(model.target.board).accelerator.backend).newest_opset
-    if graph.opset > newest:
-        problems.append(
-            f"model: opset {graph.opset}, the vendor tools read up to {newest}; export with opset_version=18"
-        )
-    if problems:
-        raise SchemaError(path, problems)
-    return graph
-
-
-def _support_text(title: str, report: SupportReport) -> str:
-    counts = ", ".join(f"{report.count(status)} {status.value}" for status in Status)
-    lines = [
-        f"{title} ({report.backend} {report.release}): expected, not verified",
-        f"{len(report.nodes)} nodes: {counts}",
-    ]
-    lines.append("operators: " + ", ".join(f"{op} {count}" for op, count in report.operators()))
-    for status, op, reason, names in report.groups():
-        lines.append(f"{status.value:<9} {op} x{len(names)}: {reason}")
-        lines.append(f"          {', '.join(names)}")
-    return "\n".join(lines)
-
-
-@vendor_app.command("status")
-def vendor_status(vendor_dir: Path = VENDOR_DIR) -> None:
-    """Show the pinned files and whether verified copies are here."""
-    try:
-        for vendor in vendor_sets():
-            typer.echo(f"{vendor.list.backend} {vendor.list.release}: {vendor.list.license_note}")
-            for file in vendor.list.files:
-                typer.echo(f"  {vendor.state(file, vendor_dir):<13}{file.name}  ({file.purpose})")
-    except SchemaError as exc:
-        _fail(exc)
-
-
-@vendor_app.command("fetch")
-def vendor_fetch(vendor_dir: Path = VENDOR_DIR) -> None:
-    """Download the pinned files and verify them."""
-    try:
-        for vendor in vendor_sets():
-            for file in vendor.list.files:
-                done = "downloaded" if vendor.fetch(file, vendor_dir) else "already there"
-                typer.echo(f"{file.name}: {done}, SHA256 OK")
-    except (SchemaError, FetchError) as exc:
-        _fail(exc)
-
-
-@vendor_app.command("record")
-def vendor_record(vendor_dir: Path = VENDOR_DIR) -> None:
-    """Maintainers: download files that have no recorded SHA256 and record it. The source is trusted this once."""
-    try:
-        for vendor in vendor_sets():
-            for file in vendor.list.files:
-                recorded = vendor.record(file, vendor_dir)
-                typer.echo(f"{file.name}: {f'recorded {recorded}' if recorded else 'already recorded, kept'}")
-            typer.echo(f"check and commit {vendor.hash_path}")
-    except (SchemaError, FetchError) as exc:
-        _fail(exc)
-
-
-@vendor_app.command("check")
-def vendor_check(vendor_dir: Path = VENDOR_DIR) -> None:
-    """Start the vendor tools in their container. Needs Docker; the first run builds the image."""
-    try:
-        for backend in backends():
-            typer.echo(f"{backend.check_tools(vendor_dir)}: OK")
-    except (SchemaError, FetchError, ToolchainError) as exc:
-        _fail(exc)

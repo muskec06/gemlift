@@ -60,7 +60,7 @@ def test_command(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, all_fail: bool
 
     monkeypatch.setattr(tune, "compile_manifest", compile_manifest)
     monkeypatch.setattr("gemlift.agreement.measure_agreement", agreement)
-    monkeypatch.setattr(cli, "_checked_graph", lambda *_: None)
+    monkeypatch.setattr(cli, "checked_graph", lambda *_: None)
     monkeypatch.setattr(cli, "image_paths", lambda *_: [Path("a.jpg")] * 10)
     result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "mobilenet-v2" / "gemlift.yaml")])
     # The manifest's own choice among the settings is not mixed into the others.
@@ -87,7 +87,7 @@ def test_detection_is_scored_with_the_labels(tmp_path: Path, monkeypatch: pytest
     monkeypatch.setattr(cli, "score_on_pc", score)
     monkeypatch.setattr(detection, "label_file", lambda *_: (Path("x"), None))
     monkeypatch.setattr(detection, "read_coco", lambda *_: None)
-    monkeypatch.setattr(cli, "_checked_graph", lambda *_: None)
+    monkeypatch.setattr(cli, "checked_graph", lambda *_: None)
     monkeypatch.setattr(cli, "image_paths", lambda *_: [])
     result = CliRunner().invoke(app, ["tune", str(ROOT / "examples" / "yolox-nano" / "gemlift.yaml")])
     assert result.exit_code == 0, result.output
