@@ -3,9 +3,9 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 1/4 finished steps (interim report at 4; phase report at phase end)
-**Last report:** [2026-12-24 phase 9 interim](reports/2026-12-24-phase-9-interim.md)
+**Next step:** [10/05](steps/phase-10/05-odd-ones.md), without the board. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
+**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Last report:** [2026-12-25 phase 10 interim](reports/2026-12-25-phase-10-interim.md)
 **Last board run:** none
 **Finished phases:** none
 
@@ -112,16 +112,23 @@ Rules: CLAUDE.md → "Session routine".
 | [01-tasks](steps/phase-10/01-tasks.md) | done |
 | [02-commands](steps/phase-10/02-commands.md) | done |
 | [03-depth](steps/phase-10/03-depth.md) | waits for the owner: license of the model's training data |
-| [04-chain](steps/phase-10/04-chain.md) | pending |
+| [04-chain](steps/phase-10/04-chain.md) | done |
 | [05-odd-ones](steps/phase-10/05-odd-ones.md) | pending |
 
 ## Handoff notes (last 3)
+
+### phase-10/04 chain — done (this commit)
+- What exists: gemlift/apps/second.py (`Second`, `second_model`), `build(..., then=)`, `App.about`; readers of applications get the image, not its size
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-077.
+- Open/problem: Two sessions at once on the board's accelerator: untried.
 
 ### phase-10/02 commands — done (this commit)
 - What exists: gemlift/commands/ (board, model, vendor; common.py: `fail`, `checked_graph`); cli.py 481 lines, was 758; help texts identical
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift --help`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-076 (depth waits for the owner).
 
 ### phase-10/01 tasks — done (this commit)
@@ -129,13 +136,6 @@ Rules: CLAUDE.md → "Session routine".
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_tasks.py`
 - Decision: D-075.
-
-### phase-9/05 pose and 06 segmentation — done (this commit)
-- What exists: gemlift/classmap.py (`read_class_map`), gemlift/regions.py (mIoU), apps/segment.py; `format: boxes_points`, `Found.points`, `compile.cpu_from`; examples yolox-pose-tiny-lite and deeplabv3plus-mobilenetv2
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
-- Decision: D-072 to D-074.
-- Open/problem: how long the pose model's box step takes on the board's CPU.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

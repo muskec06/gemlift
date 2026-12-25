@@ -10,7 +10,7 @@ from collections.abc import Callable
 from datetime import datetime
 from enum import Enum
 from pathlib import Path
-from typing import NoReturn
+from typing import NoReturn, Optional
 
 import typer
 
@@ -39,7 +39,7 @@ from gemlift.model.graph import GraphError
 from gemlift.model.images import digest, image_paths
 from gemlift.onboard import doctor as onboard_doctor
 from gemlift.onboard.artifact import ArtifactError, read_record
-from gemlift.package import PackageError, build, package_name
+from gemlift.package import PackageError, build
 from gemlift.page import ANSWERS, model_page
 from gemlift.remote_run import run_on_board
 from gemlift.report import FILE as MEASUREMENTS
@@ -418,18 +418,25 @@ def package_command(
     folder: Path = typer.Argument(..., help="Compiled model: artifacts/<name>/<key>, as printed by 'compile'."),
     version: str = typer.Option(..., help="Version of the package, for example 1.0.0."),
     maintainer: str = typer.Option(..., help="Written into the package: 'Name <e-mail>'."),
+    then: Optional[tuple[Path, Path]] = typer.Option(  # noqa: UP045
+        None,
+        metavar="GEMLIFT.YAML FOLDER",
+        help="A second, compiled classification model that names each object the first one finds.",
+    ),
     out: Path = typer.Option(Path("out"), help="Output folder."),
     models_dir: Path = typer.Option(Path("models"), help="Folder of fetched models and label files."),
 ) -> None:
     """Build a .deb with the compiled model and an application that finds objects or names what is on images."""
     try:
         model = load_manifest(manifest)
-        path = build(model, folder, version, maintainer, out, models_dir)
+        second = (load_manifest(then[0]), then[1]) if then else None
+        path = build(model, folder, version, maintainer, out, models_dir, second)
     except (SchemaError, FetchError, ArtifactError, PackageError, OSError) as exc:
         fail(exc)
     typer.echo(f"{path}: {path.stat().st_size / 1e6:.1f} MB")
-    typer.echo(f"on the board: sudo apt install ./{path.name}, then {package_name(model.name)} --help")
-    typer.echo(f"contains the model, license {model.source.license}: check it before you pass the package on")
+    typer.echo(f"on the board: sudo apt install ./{path.name}, then {path.name.partition('_')[0]} --help")
+    for item in (model, *([second[0]] if second else [])):
+        typer.echo(f"contains {item.name}, license {item.source.license}: check it before you pass the package on")
 
 
 def _new_folder(out: Path, artifact: Path) -> Path:

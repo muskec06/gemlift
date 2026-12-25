@@ -138,3 +138,10 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `<program> street.mp4 --count door=0.5,0,0.5,1 --send 192.168.7.1:9000`
 - Decision: D-071.
+
+### phase-9/05 pose and 06 segmentation — done (this commit)
+- What exists: gemlift/classmap.py (`read_class_map`), gemlift/regions.py (mIoU), apps/segment.py; `format: boxes_points`, `Found.points`, `compile.cpu_from`; examples yolox-pose-tiny-lite and deeplabv3plus-mobilenetv2
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run gemlift accuracy examples/yolox-pose-tiny-lite/gemlift.yaml artifacts/yolox-pose-tiny-lite/<key> --on emulation`
+- Decision: D-072 to D-074.
+- Open/problem: how long the pose model's box step takes on the board's CPU.

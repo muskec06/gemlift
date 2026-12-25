@@ -7,15 +7,17 @@ import importlib
 import json
 import sys
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, TypeVar
 
 from gemlift.apps import shell, video
 from gemlift.apps.count import Area, Counts, parse_area
+from gemlift.apps.second import second_model
 from gemlift.apps.send import Sender
 from gemlift.apps.track import WEAK_SCORE, Tracker
 from gemlift.boxes import Found, Point
+from gemlift.classes import Guess
 from gemlift.preprocess import open_upright
 from gemlift.tiles import Tiles, parse_tiles, read_tiles
 
@@ -75,15 +77,18 @@ def _watch(
     tracker = Tracker(options.min_score) if options.track or areas else None
     weakest = min(options.min_score, WEAK_SCORE) if tracker else options.min_score
 
-    def read(outputs: "list[Any]", size: "tuple[int, int]") -> "dict[str, Any]":
-        found = _read(outputs, size, record, settings, options, weakest)
+    def read(outputs: "list[Any]", image: Any) -> "dict[str, Any]":
+        found = _read(outputs, image.size, record, settings, options, weakest)
         if tracker is None:
-            return {"objects": [_as_json(item, settings) for item in found]}
-        tracked = tracker.update(found)
-        fields: dict[str, Any] = {"objects": [{**_as_json(item, settings), "id": number} for item, number in tracked]}
+            return {"objects": _entries(found, _asked(found, image, options), settings)}
+        tracked, alive = tracker.update(found), tracker.numbers()
+        second = second_model(options.package, image)
+        guesses = second.ask_tracked(image, tracked, alive) if second else [None] * len(tracked)
+        entries = _entries([item for item, _ in tracked], guesses, settings)
+        fields: dict[str, Any] = {"objects": [{**e, "id": t.number} for e, t in zip(entries, tracked, strict=True)]}
         if areas:
             classes = [class_name(item.box.label, names) for item, _ in tracked]
-            fields["events"] = counts.update(tracked, classes, size, tracker.numbers())
+            fields["events"] = counts.update(tracked, classes, image.size, alive)
         if sender is not None:
             for event in fields["events"]:
                 sender.send({"model": record["name"], "time": round(time.time(), 3), **event})
@@ -94,8 +99,12 @@ def _watch(
         lines = {"areas": [{"points": a.points, "text": f"{a.name}: {_totals_text(totals[a.name])}"} for a in areas]}
         return {**lines, "lines": settings["lines"], "sure_point": SURE_POINT}
 
+    def about(image: Any) -> "tuple[dict[str, Any], str]":
+        return _about(image, options)
+
+    source, tiles = str(options.images), _tiles(settings, options)
     try:
-        done = video.watch(str(options.images), record, options, read, say, shown, _tiles(settings, options))
+        done = video.watch(source, record, options, read, say, shown, tiles, about=about)
     finally:
         if sender:
             sender.close()
@@ -137,19 +146,65 @@ def _tiles(settings: shell.Settings, options: argparse.Namespace) -> Tiles:
     return options.tiles or (columns, rows)
 
 
-def _answer(path: Path, found: "list[Found]", settings: shell.Settings, options: argparse.Namespace) -> shell.Answer:
+def _look(
+    outputs: Any, image: Any, record: "dict[str, Any]", settings: shell.Settings, options: argparse.Namespace
+) -> "tuple[list[Found], list[Guess | None]]":
+    found = _read(outputs, image.size, record, settings, options)
+    return found, _asked(found, image, options)
+
+
+def _asked(found: "list[Found]", image: Any, options: argparse.Namespace) -> "list[Guess | None]":
+    second = second_model(options.package, image)
+    return [second.ask(image, item.box) if second else None for item in found]
+
+
+def _about(image: Any, options: argparse.Namespace) -> shell.Answer:
+    second = second_model(options.package, image)
+    if second is None:
+        return shell.Answer({}, "")
+    fields = {"then": {"model": second.name, "ran_on": second.ran_on}}
+    return shell.Answer(fields, f"then {second.name}, ran on: {second.ran_on}\n")
+
+
+def _answer(
+    path: Path, seen: "tuple[list[Found], list[Guess | None]]", settings: shell.Settings, options: argparse.Namespace
+) -> shell.Answer:
     names: list[str] = settings["classes"]
+    found, guesses = seen
     if options.draw:
-        draw(path, found, settings, options.out / f"{path.stem}.boxes{path.suffix}")
-    return shell.Answer({"objects": [_as_json(item, settings) for item in found]}, answer_text(found, names))
+        draw(path, found, settings, options.out / f"{path.stem}.boxes{path.suffix}", guesses)
+    return shell.Answer({"objects": _entries(found, guesses, settings)}, answer_text(found, names, guesses))
 
 
-def answer_text(found: "list[Found]", names: "list[str]") -> str:
-    return ", ".join(f"{class_name(item.box.label, names)} {item.score:.2f}" for item in found) or "nothing"
+def answer_text(found: "list[Found]", names: "list[str]", guesses: "Sequence[Guess | None] | None" = None) -> str:
+    """person 0.90, car 0.80 (minivan 0.60)"""
+    return ", ".join(_texts(found, names, guesses)) or "nothing"
+
+
+def _texts(found: "list[Found]", names: "list[str]", guesses: "Sequence[Guess | None] | None") -> "list[str]":
+    more = [f" ({_short(g)} {g.probability:.2f})" if g else "" for g in guesses or [None] * len(found)]
+    return [
+        f"{class_name(item.box.label, names)} {item.score:.2f}{text}" for item, text in zip(found, more, strict=True)
+    ]
+
+
+def _short(guess: Guess) -> str:
+    """Common lists give several names per class, separated by commas."""
+    return guess.name.partition(",")[0]
 
 
 def class_name(label: int, names: "list[str]") -> str:
     return names[label] if label < len(names) else f"class {label}"
+
+
+def _entries(
+    found: "list[Found]", guesses: "Sequence[Guess | None]", settings: shell.Settings
+) -> "list[dict[str, Any]]":
+    entries: list[dict[str, Any]] = []
+    for item, guess in zip(found, guesses, strict=True):
+        then = {"then": {"class": _short(guess), "probability": round(guess.probability, 4)}} if guess else {}
+        entries.append({**_as_json(item, settings), **then})
+    return entries
 
 
 def _as_json(item: Found, settings: shell.Settings) -> "dict[str, Any]":
@@ -168,13 +223,19 @@ def _named(item: Found, settings: shell.Settings) -> "list[tuple[str, Point]]":
     return list(zip(names, item.points, strict=True))
 
 
-def draw(path: Path, found: "list[Found]", settings: shell.Settings, target: Path) -> None:
+def draw(
+    path: Path,
+    found: "list[Found]",
+    settings: shell.Settings,
+    target: Path,
+    guesses: "Sequence[Guess | None] | None" = None,
+) -> None:
     """`settings`: the manifest's detection section."""
     names: list[str] = settings["classes"]
     drawing: Any = importlib.import_module("PIL.ImageDraw")
     image = open_upright(str(path)).convert("RGB")
     pen, font = drawing.Draw(image), importlib.import_module("PIL.ImageFont").load_default()
-    for item in found:
+    for item, text in zip(found, _texts(found, names, guesses), strict=True):
         sure = {name: point for name, point in _named(item, settings) if point.score >= SURE_POINT}
         for one, other in settings["lines"]:
             if one in sure and other in sure:
@@ -182,7 +243,7 @@ def draw(path: Path, found: "list[Found]", settings: shell.Settings, target: Pat
         for x, y, _ in sure.values():
             pen.ellipse((x - 3, y - 3, x + 3, y + 3), fill=(255, 255, 0))
         pen.rectangle(item.box[:4], outline=(255, 64, 0), width=3)
-        text, corner = f"{class_name(item.box.label, names)} {item.score:.2f}", (item.box.x1 + 4, item.box.y1 + 4)
+        corner = (item.box.x1 + 4, item.box.y1 + 4)
         width, height = font.getmask(text).size  # textbbox fails with Pillow 9.0 and this font
         pen.rectangle((*corner, corner[0] + width + 4, corner[1] + height + 6), fill=(255, 64, 0))
         pen.text((corner[0] + 2, corner[1] + 1), text, fill=(255, 255, 255), font=font)
@@ -191,7 +252,7 @@ def draw(path: Path, found: "list[Found]", settings: shell.Settings, target: Pat
 
 def main(argv: "list[str] | None" = None) -> int:
     sources = "an image, a folder of images, a video file or a camera such as /dev/video2"
-    app = shell.App("Find objects.", sources, "detections.json", _add_options, _read, _answer, _watch, _tiles)
+    app = shell.App("Find objects.", sources, "detections.json", _add_options, _look, _answer, _watch, _tiles, _about)
     return shell.main(app, argv)
 
 

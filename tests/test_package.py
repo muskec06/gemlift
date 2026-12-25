@@ -218,6 +218,84 @@ def test_the_application_for_videos(tmp_path: Path, installed: Path) -> None:
         camera.kill()
 
 
+# The first model finds a person at the left and one too small to ask about; the second says what it is.
+BOTH = RUNTIME.replace("self.prefix, self.runs =", "self.second = '/then/' in model; self.prefix, self.runs =").replace(
+    "        return [numpy.array(",
+    """        with open("asked.txt", "a") as file: file.write("2" if self.second else "1")
+        if self.second: return [numpy.array([[0.0, float(inputs["input"].mean() > 0)]])]
+        return [numpy.array(""",
+)
+
+
+def second_example(tmp_path: Path) -> tuple[ModelManifest, Path]:
+    manifest = load_manifest(ROOT / "examples" / "mobilenet-v2" / "gemlift.yaml")
+    labels = tmp_path / "models" / manifest.name / "names.txt"
+    labels.parent.mkdir(parents=True)
+    labels.write_text("dark, black\nbright\n")
+    file = LabelFile(url=labels.as_uri(), sha256=file_sha256(labels), license="MIT")
+    manifest = manifest.model_copy(update={"classification": ClassificationOutput(output="logits", labels=file)})
+    folder = tmp_path / "second"
+    folder.mkdir()
+    (folder / "model.onnx").write_bytes(b"second")
+    record: dict[str, Any] = {"name": manifest.name, "key": "def", "board": "t3-gem-o1", "sdk": "11.0"}
+    record |= {part: getattr(manifest, part).model_dump(mode="json") for part in ("input", "preprocessing")}
+    write_record(folder, {**record, "result": {"subgraphs": 1}, "model_sha256": manifest.source.sha256})
+    return manifest, folder
+
+
+def test_two_models_in_a_row(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> None:
+    second = second_example(tmp_path)
+    package = build(manifest, artifact, "1.0.0", OWNER, tmp_path, tmp_path / "models", second)
+    assert package.name == "gemlift-yolox-nano-lite-mobilenet-v2_1.0.0_all.deb"
+    if shutil.which("dpkg-deb") is None:
+        pytest.skip("needs dpkg-deb")
+    subprocess.run(["dpkg-deb", "--extract", str(package), str(tmp_path / "root")], check=True)
+    notice = (tmp_path / f"root/usr/share/doc/{package.name.partition('_')[0]}/copyright").read_text()
+    assert "/then/*\nCopyright: the authors of the model\nLicense: Apache-2.0" in notice
+    assert "/then.json\nCopyright: the authors of the label file\nLicense: MIT" in notice
+    modules = tmp_path / "runtime"
+    modules.mkdir()
+    (modules / "onnxruntime.py").write_text(BOTH)
+    # The video's frames get brighter only slowly: the person stays dark.
+    (modules / "cv2.py").write_text(CV2)
+    picture = Image.new("RGB", (832, 416))
+    picture.paste((255, 255, 255), (0, 0, 208, 208))
+    picture.save(tmp_path / "street.png")
+    base = tmp_path / "root/usr/lib" / package.name.partition("_")[0]
+    command = [sys.executable, "-B", str(base / "start.py"), "--package", str(base), "--out", "result"]
+    environment = {**os.environ, "PYTHONPATH": str(modules)}
+
+    def start(*arguments: str) -> str:
+        (tmp_path / "asked.txt").unlink(missing_ok=True)
+        done = subprocess.run([*command, *arguments], cwd=tmp_path, env=environment, capture_output=True, text=True)
+        assert done.returncode == 0, done.stderr
+        return done.stdout
+
+    said = "ran on: emulation\nthen mobilenet-v2, ran on: emulation\n"
+    assert start("street.png", "--draw").startswith(f"{said}street.png: person 0.90 (bright 0.73)\n")
+    result = json.loads((tmp_path / "result" / "detections.json").read_text())
+    assert result["then"] == {"model": "mobilenet-v2", "ran_on": "emulation"}
+    assert result["images"][0]["objects"][0]["then"] == {"class": "bright", "probability": 0.7311}
+
+    assert start("street.mp4").startswith(said)
+    assert (tmp_path / "asked.txt").read_text().count("2") == 1 + 6  # the check, then each frame
+    start("street.mp4", "--track")
+    head, *frames = map(json.loads, (tmp_path / "result" / "detections.jsonl").read_text().splitlines())
+    assert head["then"]["ran_on"] == "emulation"
+    assert frames[5]["objects"][0]["then"] == {"class": "dark", "probability": 0.5}
+    assert (tmp_path / "asked.txt").read_text().count("2") == 1 + 3  # sights 1, 2 and 4
+
+
+def test_two_models_that_do_not_fit(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> None:
+    second, folder = second_example(tmp_path)
+    with pytest.raises(PackageError, match="the first must find objects"):
+        build(second, folder, "1", OWNER, tmp_path, tmp_path / "models", (manifest, artifact))
+    record = json.loads((folder / "artifact.json").read_text())
+    write_record(folder, {**record, "sdk": "12.0"})
+    with pytest.raises(PackageError, match=r"different sdks: 11\.0 and 12\.0"):
+        build(manifest, artifact, "1", OWNER, tmp_path, tmp_path / "models", (second, folder))
+
+
 def test_the_application_for_classes(tmp_path: Path, artifact: Path) -> None:
     manifest = load_manifest(ROOT / "examples" / "mobilenet-v2" / "gemlift.yaml")
     labels = tmp_path / "models" / manifest.name / "names.txt"
@@ -327,21 +405,36 @@ echo REMOVED
 """
 
 
+SECOND = "mobilenet-v2"
+
+
+def newest(manifest: ModelManifest) -> Path | None:
+    """The example as compiled last on this computer."""
+    records = list((ROOT / "artifacts" / manifest.name).glob("*/artifact.json"))
+    return max(records, key=lambda path: path.stat().st_mtime).parent if records else None
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize(
-    "name", ["yolox-nano-lite", "yolox-pose-tiny-lite", "deeplabv3plus-mobilenetv2", "mobilenet-v2"]
+    "name",
+    [
+        "yolox-nano-lite",
+        "yolox-pose-tiny-lite",
+        "deeplabv3plus-mobilenetv2",
+        "mobilenet-v2",
+        "yolox-nano-lite-mobilenet-v2",
+    ],
 )
 def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     """apt install, use, apt remove in ubuntu:22.04, with the vendor's PC runtime in host emulation."""
-    manifest = load_manifest(ROOT / "examples" / name / "gemlift.yaml")
-    compiled = sorted(
-        (ROOT / "artifacts" / manifest.name).glob("*/artifact.json"), key=lambda path: path.stat().st_mtime
-    )
+    manifest = load_manifest(ROOT / "examples" / name.removesuffix(f"-{SECOND}") / "gemlift.yaml")
+    second = load_manifest(ROOT / "examples" / SECOND / "gemlift.yaml") if name.endswith(f"-{SECOND}") else None
+    compiled, then = newest(manifest), newest(second) if second else None
     vendor = ROOT / "vendor"
     images = sorted((ROOT / "models" / "datasets" / "coco-val2017-calibration").glob("*.jpg"))
     if not compiled or not images or not (vendor / "tidl").is_dir():
         pytest.skip("needs 'vendor fetch', 'model fetch' and 'compile' of the examples")
-    build(manifest, compiled[-1].parent, "1.0.0", OWNER, tmp_path, MODELS)
+    build(manifest, compiled, "1.0.0", OWNER, tmp_path, MODELS, (second, then) if second and then else None)
     environment = (
         "export PYTHONPATH=/vendor/site TIDL_TOOLS_PATH=/vendor/tidl_tools LD_LIBRARY_PATH=/vendor/tidl_tools\n"
     )
@@ -365,6 +458,7 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     assert done.returncode == 0, done.stdout[-2000:] + done.stderr[-2000:]
     assert done.stdout.startswith("ran on: emulation\n")
     assert done.stdout.endswith("REMOVED\n")
+    assert ("\nthen mobilenet-v2, ran on: emulation\n" in done.stdout) == bool(second)
     file, field = {
         "detection": ("detections.json", "objects"),
         "keypoint": ("detections.json", "objects"),

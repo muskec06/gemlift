@@ -37,13 +37,15 @@ class App(NamedTuple):
     result: str
     """Name of the JSON file; the default output folder has the same name."""
     add_options: Callable[[argparse.ArgumentParser], Any]
-    read: "Callable[[Any, tuple[int, int], dict[str, Any], Settings, argparse.Namespace], Any]"
-    """(outputs per tile, image size, the artifact's record, settings, options) -> what is on the image."""
+    read: "Callable[[Any, Any, dict[str, Any], Settings, argparse.Namespace], Any]"
+    """(outputs per tile, the Pillow image, the artifact's record, settings, options) -> what is on the image."""
     answer: "Callable[[Path, Any, Settings, argparse.Namespace], Answer]"
     """(image, what is on it, settings, options). May write more files into options.out."""
     watch: "Callable[[dict[str, Any], Settings, argparse.Namespace, Callable[[str], object]], str] | None" = None
     """For sources that are no images: (record, settings, options, print) -> the summary. None: images only."""
     tiles: Callable[[Settings, argparse.Namespace], Tiles] = lambda settings, options: WHOLE
+    about: "Callable[[Any, argparse.Namespace], Answer]" = lambda image, options: Answer({}, "")
+    """(first image, options) -> what else the result says at its top, and the summary after 'ran on'."""
 
 
 def main(app: App, argv: "list[str] | None" = None) -> int:
@@ -69,10 +71,10 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
             raise ValueError(f"{source}: no images ({', '.join(sorted(SUFFIXES))})")
         settings = _settings(options.package)
         record = read_record(options.package / "model")
-        ran_on, seen = _run(app, record, settings, options, images)
+        ran_on, more, seen = _run(app, record, settings, options, images)
         answers = [app.answer(path, item, settings, options) for path, item in zip(images, seen, strict=True)]
         entries = [{"file": path.name, **answer.fields} for path, answer in zip(images, answers, strict=True)]
-        result = {"model": record["name"], "ran_on": ran_on, "images": entries}
+        result = {"model": record["name"], "ran_on": ran_on, **more.fields, "images": entries}
         (options.out / app.result).write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     except Exception as exc:  # the vendor runtime raises many types; users need the reason, not a traceback
         print(f"error: {type(exc).__name__}: {exc}", file=sys.stderr)
@@ -80,7 +82,7 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
     finally:
         if created:
             _give_to_caller(options.out)
-    say.write(f"ran on: {ran_on}\n")
+    say.write(f"ran on: {ran_on}\n{more.text}")
     for path, answer in zip(images, answers, strict=True):
         say.write(f"{path.name}: {answer.text}\n")
     say.write(f"written: {options.out / app.result}\n")
@@ -90,11 +92,12 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
 
 def _run(
     app: App, record: "dict[str, Any]", settings: Settings, options: argparse.Namespace, images: "list[Path]"
-) -> "tuple[str, list[Any]]":
+) -> "tuple[str, Answer, list[Any]]":
     spec = record["input"]
     board = detect_board()
     parts: list[dict[str, float]] = []
     seen: list[Any] = []
+    more = Answer({}, "")
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
         session = load_runtime(record["board"]).Session(options.package / "model", Path(work))
         for path in images:
@@ -104,9 +107,10 @@ def _run(
                 output, milliseconds = session.run({spec["name"]: prepare(part, spec, record["preprocessing"])})
                 outputs.append(output)
                 parts.append(milliseconds)
-            seen.append(app.read(outputs, image.size, record, settings, options))
+            more = more if seen else app.about(image, options)
+            seen.append(app.read(outputs, image, record, settings, options))
         nodes = session.close()
-    return placement(record["result"]["subgraphs"], parts, nodes, board is not None), seen
+    return placement(record["result"]["subgraphs"], parts, nodes, board is not None), more, seen
 
 
 def _settings(package: Path) -> Settings:

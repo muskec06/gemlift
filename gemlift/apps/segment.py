@@ -28,14 +28,14 @@ def _add_options(parser: argparse.ArgumentParser) -> None:
 
 def _read(
     outputs: Any,
-    size: "tuple[int, int]",
+    image: Any,
     record: "dict[str, Any]",
     settings: shell.Settings,
     options: argparse.Namespace,
     grid: "tuple[int, int] | None" = None,
 ) -> Any:
     letterbox = record["preprocessing"]["resize"] == "letterbox"
-    return read_class_map(outputs[0], size, record["input"]["shape"], letterbox, grid)
+    return read_class_map(outputs[0], image.size, record["input"]["shape"], letterbox, grid)
 
 
 def _answer(path: Path, classes: Any, settings: shell.Settings, options: argparse.Namespace) -> shell.Answer:
@@ -81,9 +81,9 @@ def _watch(
     names: list[str] = settings["classes"]
     latest: list[Any] = []
 
-    def read(outputs: "list[Any]", size: "tuple[int, int]") -> "dict[str, Any]":
-        grid = VIDEO_WIDTH, max(1, round(VIDEO_WIDTH * size[1] / size[0]))
-        latest[:] = [_read(outputs, size, record, settings, options, grid)]
+    def read(outputs: "list[Any]", image: Any) -> "dict[str, Any]":
+        grid = VIDEO_WIDTH, max(1, round(VIDEO_WIDTH * image.height / image.width))
+        latest[:] = [_read(outputs, image, record, settings, options, grid)]
         return {"shares": shares(latest[0], names)}
 
     def shown() -> "dict[str, Any]":

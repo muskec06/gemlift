@@ -175,6 +175,29 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > Tried in emulation on the PC, not on the board.
 
+#### Two models in a row
+
+A second model can say more about each object the first one finds. It must be a
+classification model, compiled like the first (`examples/mobilenet-v2`, or your own):
+
+```bash
+uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --then examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --version 1.0.0 --maintainer "Your Name <you@example.com>"
+```
+
+```bash
+sudo gemlift-yolox-nano-lite-mobilenet-v2 photos --draw --out result
+```
+
+Each object is cut out and shown to the second model: `car 0.90 (minivan 0.61)`, and
+the field `then` in `detections.json`. Objects under 16 pixels are left out. The
+second model always names something, also for what it never learned: `mobilenet-v2`
+has no class "person". `--only car` asks only about cars.
+
+In a video every object of every frame costs a run of the second model. With
+`--track` or `--count` it is asked at the 1st, 2nd, 4th, 8th ... sight of an object,
+and the class with the highest sum so far counts. How fast this is on the board
+has not been measured.
+
 ## If something fails
 
 | Message | What to do |

@@ -10,12 +10,14 @@ import re
 import tarfile
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
+from gemlift.apps.second import FOLDER, SETTINGS
 from gemlift.board import load_profile
 from gemlift.deploy import PACKAGE, onboard_files
 from gemlift.model.manifest import ModelManifest
 from gemlift.onboard.artifact import RECORD, read_record
-from gemlift.tasks import task_of
+from gemlift.tasks import Task, task_of
 
 VERSION = re.compile(r"[0-9][A-Za-z0-9.+~]*(-[A-Za-z0-9.+~]+)?")
 MAINTAINER = re.compile(r"[^<>\n]*[^<>\s] <[^<>@\s]+@[^<>@\s]+>")
@@ -29,7 +31,7 @@ PYTHONPATH="${{PYTHONPATH:-}}" exec python3 -B /{base}/start.py --package /{base
 MAIN = "from gemlift.apps.{app} import main\n\nraise SystemExit(main())\n"
 LABELS = """\
 
-Files: {base}/app.json
+Files: {base}/{file}
 Copyright: the authors of the label file
 License: {license}
 Comment: Class names from {url}
@@ -42,8 +44,10 @@ Files: *
 Copyright: 2026 Mustafa Keceli, Serra Keceli, Talha Keceli
 License: Apache-2.0
 Comment: gemlift's on-board code and the application.
+"""
+MODEL = """\
 
-Files: {base}/model/*
+Files: {base}/{folder}/*
 Copyright: the authors of the model
 License: {license}
 Comment: Compiled from {url}
@@ -82,40 +86,49 @@ def next_minor(sdk: str) -> str:
     return ".".join([*head, str(int(last) + 1)]) + "~"
 
 
-def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, out: Path, models_dir: Path) -> Path:
-    """Write <name>_<version>_all.deb into `out`. The same inputs give the same bytes."""
-    record = read_record(folder)
+def build(
+    manifest: ModelManifest,
+    folder: Path,
+    version: str,
+    maintainer: str,
+    out: Path,
+    models_dir: Path,
+    then: "tuple[ModelManifest, Path] | None" = None,
+) -> Path:
+    """Write <name>_<version>_all.deb into `out`. The same inputs give the same bytes.
+
+    `then`: a classification model and its compiled folder; it is asked about each object the first one finds.
+    """
+    record = _record(manifest, folder)
     if not VERSION.fullmatch(version):
         raise PackageError(f"not a Debian version: '{version}' (example: 1.0.0)")
     if not MAINTAINER.fullmatch(maintainer):
         raise PackageError(f"not a maintainer: '{maintainer}' (example: Ada Lovelace <ada@example.com>)")
-    if record["model_sha256"] != manifest.source.sha256:
-        raise PackageError(f"{folder} was not made from the model of this manifest")
-    try:
-        task = task_of(manifest)
-    except ValueError as exc:
-        raise PackageError(str(exc)) from exc
+    task = _task(manifest)
     app = task.application(manifest, models_dir)
-    name = package_name(manifest.name)
+    title = f"{manifest.name}-{then[0].name}" if then else manifest.name
+    name = package_name(title)
     profile = load_profile(record["board"])
     base = f"usr/lib/{name}"
     files = {f"{base}/{path}": source.read_bytes() for path, source in onboard_files(record["board"]).items()}
     for path in (*COMMON, *app.files, f"apps/{app.module}.py"):
         files[f"{base}/gemlift/{path}"] = (PACKAGE / path).read_bytes()
-    for path in (RECORD, *record["files"]):
-        files[f"{base}/model/{path}"] = (folder / path).read_bytes()
+    files |= _model_files(f"{base}/model", folder, record)
     files[f"{base}/app.json"] = json.dumps(app.settings, ensure_ascii=False).encode()
     files[f"{base}/start.py"] = MAIN.format(app=app.module).encode()
     files[f"usr/bin/{name}"] = START.format(env_file=profile.checks.env_file, base=base).encode()
-    source = manifest.source
-    notice = COPYRIGHT.format(base=base, license=source.license, url=source.url, sha256=source.sha256)
-    if labels := task.label_source(manifest):
-        notice += LABELS.format(base=base, license=labels.license, url=labels.url, sha256=labels.sha256)
+    notice = COPYRIGHT + _notice(manifest, base, "model", "app.json")
+    if then:
+        files |= _model_files(f"{base}/{FOLDER}", then[1], _second_record(manifest, record, *then))
+        settings = _task(then[0]).application(then[0], models_dir).settings
+        files[f"{base}/{SETTINGS}"] = json.dumps(settings, ensure_ascii=False).encode()
+        notice += _notice(then[0], base, FOLDER, SETTINGS)
     notice += MIT.format(base=base) + "".join(
         f" {line or '.'}\n" for line in (PACKAGE / COMMON[-1]).read_text(encoding="utf-8").splitlines()
     )
     files[f"usr/share/doc/{name}/copyright"] = notice.encode()
 
+    keys = " and ".join(str(read_record(path)["key"]) for path in (folder, *([then[1]] if then else [])))
     edge_ai = profile.checks.sdk_package
     needs = ["bash", "python3 (>= 3.10)", "python3-numpy", "python3-pil"]
     needs += [f"{edge_ai} (>= {record['sdk']})", f"{edge_ai} (<< {next_minor(record['sdk'])})"]
@@ -129,9 +142,9 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
         **({"Suggests": "python3-opencv"} if app.video else {}),
         "Section": "science",
         "Priority": "optional",
-        "Description": f"{manifest.name} {manifest.task} for {profile.name}\n"
+        "Description": f"{title} {manifest.task} for {profile.name}\n"
         f" {app.does} with the board's accelerator.\n"
-        f" Compiled for Edge AI SDK {record['sdk']}, artifact {record['key']}. Built with gemlift.",
+        f" Compiled for Edge AI SDK {record['sdk']}, artifact {keys}. Built with gemlift.",
     }
     control = "".join(f"{field}: {value}\n" for field, value in fields.items())
     sums = "".join(f"{hashlib.md5(files[path], usedforsecurity=False).hexdigest()}  {path}\n" for path in sorted(files))
@@ -144,6 +157,45 @@ def build(manifest: ModelManifest, folder: Path, version: str, maintainer: str, 
     target = out / f"{name}_{version}_all.deb"
     target.write_bytes(_ar(members))
     return target
+
+
+def _record(manifest: ModelManifest, folder: Path) -> "dict[str, Any]":
+    record = read_record(folder)
+    if record["model_sha256"] != manifest.source.sha256:
+        raise PackageError(f"{folder} was not made from the model of the manifest {manifest.name}")
+    return record
+
+
+def _second_record(
+    manifest: ModelManifest, first: "dict[str, Any]", then: ModelManifest, folder: Path
+) -> "dict[str, Any]":
+    if manifest.detection is None or then.classification is None:
+        raise PackageError("two models in a row: the first must find objects (detection), the second name them")
+    record = _record(then, folder)
+    for field in ("board", "sdk"):
+        if record[field] != first[field]:
+            raise PackageError(f"the models were compiled for different {field}s: {first[field]} and {record[field]}")
+    return record
+
+
+def _task(manifest: ModelManifest) -> Task:
+    try:
+        return task_of(manifest)
+    except ValueError as exc:
+        raise PackageError(str(exc)) from exc
+
+
+def _model_files(target: str, folder: Path, record: "dict[str, Any]") -> dict[str, bytes]:
+    return {f"{target}/{path}": (folder / path).read_bytes() for path in (RECORD, *record["files"])}
+
+
+def _notice(manifest: ModelManifest, base: str, folder: str, settings: str) -> str:
+    source = manifest.source
+    text = MODEL.format(base=base, folder=folder, license=source.license, url=source.url, sha256=source.sha256)
+    if labels := _task(manifest).label_source(manifest):
+        about = {"license": labels.license, "url": labels.url, "sha256": labels.sha256}
+        text += LABELS.format(base=base, file=settings, **about)
+    return text
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:

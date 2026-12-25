@@ -43,7 +43,7 @@ function draw(picture, about) {
       pen.lineTo(item.points[other][0], item.points[other][1]);
     }
     pen.stroke();
-    const [x1, y1, x2, y2] = item.box, text = `${item.id ? `#${item.id} ` : ""}${item.class} ${item.score.toFixed(2)}`;
+    const [x1, y1, x2, y2] = item.box, text = `${item.id ? `#${item.id} ` : ""}${item.class} ${item.score.toFixed(2)}${item.then ? ` (${item.then.class} ${item.then.probability.toFixed(2)})` : ""}`;
     pen.strokeStyle = pen.fillStyle = COLOR;
     pen.strokeRect(x1, y1, x2 - x1, y2 - y1);
     pen.fillRect(x1, y1, pen.measureText(text).width + size / 2, size * 1.4);

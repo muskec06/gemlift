@@ -140,24 +140,26 @@ def watch(
     source: str,
     record: "dict[str, Any]",
     options: argparse.Namespace,
-    read: "Callable[[list[Any], tuple[int, int]], dict[str, Any]]",
+    read: "Callable[[list[Any], Any], dict[str, Any]]",
     say: "Callable[[str], object]",
     shown: "Callable[[], dict[str, Any]]",
     tiles: Tiles = WHOLE,
     result: str = RESULT,
+    about: "Callable[[Any], tuple[dict[str, Any], str]]" = lambda image: ({}, ""),
 ) -> Summary:
     """One line of JSON per frame into options.out / result.
 
-    `read`: (outputs per tile, frame size) -> what to write about it.
+    `read`: (outputs per tile, the frame as Pillow image) -> what to write about it.
     `shown`: what else the page draws.
+    `about`: the first frame -> what else to write into the first line, and to say.
     """
     spec = record["input"]
     image: Any = importlib.import_module("PIL.Image")
 
-    def prepared(taken: "Iterator[Frame]") -> "Iterator[tuple[Frame, list[Any]]]":
+    def prepared(taken: "Iterator[Frame]") -> "Iterator[tuple[Frame, Any, list[Any]]]":
         for frame in taken:
-            parts = cut(image.fromarray(frame.pixels[:, :, ::-1]), tiles)
-            yield frame, [prepare(part, spec, record["preprocessing"]) for part in parts]
+            picture = image.fromarray(frame.pixels[:, :, ::-1])
+            yield frame, picture, [prepare(part, spec, record["preprocessing"]) for part in cut(picture, tiles)]
 
     ready = ahead(prepared(ahead(frames(source), newest=source.startswith(CAMERA))))
     page: Page | None = None
@@ -166,24 +168,25 @@ def watch(
         first = next(ready)
         folder = options.package / "model"
         runtime = load_runtime(record["board"])
-        ran_on, parts = _check(runtime, folder, {spec["name"]: first[1][0]}, record)
-        say(f"ran on: {ran_on}\n")
+        ran_on, parts = check_place(runtime, folder, {spec["name"]: first[2][0]}, record)
+        more, text = about(first[1])
+        say(f"ran on: {ran_on}\n{text}")
         session = runtime.Session(folder, None)
         if options.web is not None:
             page = Page(options.web)
             say(f"watch: http://<address of this computer>:{page.port}/ (Ctrl+C to stop)\n")
         start = time.monotonic()
         with (options.out / result).open("w", encoding="utf-8", buffering=1) as file:
-            file.write(json.dumps({"model": record["name"], "ran_on": ran_on}) + "\n")
+            file.write(json.dumps({"model": record["name"], "ran_on": ran_on, **more}) + "\n")
             try:
-                for frame, tensors in _chain(first, ready):
+                for frame, picture, tensors in _chain(first, ready):
                     outputs: list[Any] = []
                     for tensor in tensors:
                         output, milliseconds = session.run({spec["name"]: tensor})
-                        if (ran := _parts(milliseconds)) != parts:
+                        if (ran := parts_of(milliseconds)) != parts:
                             raise RuntimeError(f"frame {frame.number}: {ran} accelerated parts, before it {parts}")
                         outputs.append(output)
-                    fields = read(outputs, (frame.pixels.shape[1], frame.pixels.shape[0]))
+                    fields = read(outputs, picture)
                     entry = {"frame": frame.number, "seconds": round(frame.seconds, 3), **fields}
                     file.write(json.dumps(entry, ensure_ascii=False) + "\n")
                     count += 1
@@ -208,18 +211,18 @@ def _chain(first: T, rest: "Iterator[T]") -> "Iterator[T]":
     yield from rest
 
 
-def _parts(milliseconds: "dict[str, float]") -> int:
+def parts_of(milliseconds: "dict[str, float]") -> int:
     return sum(value > 0 for value in milliseconds.values())
 
 
-def _check(runtime: Any, folder: Path, inputs: "dict[str, Any]", record: "dict[str, Any]") -> "tuple[str, int]":
-    """Where the first frame ran, by the runtime's own profile, and in how many accelerated parts."""
+def check_place(runtime: Any, folder: Path, inputs: "dict[str, Any]", record: "dict[str, Any]") -> "tuple[str, int]":
+    """Where one run of the model happened, by the runtime's own profile, and in how many accelerated parts."""
     with tempfile.TemporaryDirectory(prefix="gemlift-") as work:
         session = runtime.Session(folder, Path(work))
         _, milliseconds = session.run(inputs)
         nodes = session.close()
     where = placement(record["result"]["subgraphs"], [milliseconds], nodes, detect_board() is not None)
-    return where, _parts(milliseconds)
+    return where, parts_of(milliseconds)
 
 
 class Page:

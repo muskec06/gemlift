@@ -14,6 +14,8 @@ from gemlift.preprocess import open_upright
 from gemlift.tasks.base import Application, Labelled, Outputs
 from gemlift.tiles import read_tiles
 
+FILES = ("classes.py", "apps/second.py")
+
 
 class Detection:
     section = "detection"
@@ -55,7 +57,7 @@ class Detection:
         return evaluate(found, labels.truths, points=bool(how.points))
 
     def application(self, manifest: ModelManifest, models_dir: Path) -> Application:
-        return Application("detect", "Finds objects in images", _how(manifest).model_dump(mode="json"))
+        return Application("detect", "Finds objects in images", _how(manifest).model_dump(mode="json"), FILES)
 
     def output_kind(self, manifest: ModelManifest) -> Literal["boxes_points"] | None:
         return "boxes_points" if _how(manifest).points else None

@@ -174,6 +174,28 @@ sudo gemlift-deeplabv3plus-mobilenetv2 photos --draw --maps --out result
 
 > PC'de emülasyonla denendi, kartta denenmedi.
 
+#### Art arda iki model
+
+İkinci bir model, ilkinin bulduğu her nesne hakkında daha fazlasını söyleyebilir. İlki
+gibi derlenmiş bir sınıflandırma modeli olmalıdır (`examples/mobilenet-v2` ya da kendi modeliniz):
+
+```bash
+uv run gemlift package examples/yolox-nano-lite/gemlift.yaml artifacts/yolox-nano-lite/<key> --then examples/mobilenet-v2/gemlift.yaml artifacts/mobilenet-v2/<key> --version 1.0.0 --maintainer "Your Name <you@example.com>"
+```
+
+```bash
+sudo gemlift-yolox-nano-lite-mobilenet-v2 photos --draw --out result
+```
+
+Her nesne kesilip ikinci modele gösterilir: `car 0.90 (minivan 0.61)`; `detections.json`
+içinde `then` alanı. 16 pikselden küçük nesneler sorulmaz. İkinci model, hiç
+öğrenmediği şeylere de mutlaka bir ad verir: `mobilenet-v2` "insan" sınıfını bilmez.
+`--only car` yalnız arabaları sorar.
+
+Videoda her karedeki her nesne, ikinci modelin bir kez çalışması demektir. `--track` ya
+da `--count` ile bir nesne 1., 2., 4., 8. ... görülüşünde sorulur ve o ana kadarki
+toplamı en yüksek sınıf geçerli olur. Bunun kartta ne kadar hızlı olduğu ölçülmedi.
+
 ## Bir şey ters giderse
 
 | Mesaj | Ne yapmalı |
