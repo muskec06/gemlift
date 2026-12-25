@@ -176,8 +176,8 @@ def watch(
             page = Page(options.web)
             say(f"watch: http://<address of this computer>:{page.port}/ (Ctrl+C to stop)\n")
         start = time.monotonic()
-        with (options.out / result).open("w", encoding="utf-8", buffering=1) as file:
-            file.write(json.dumps({"model": record["name"], "ran_on": ran_on, **more}) + "\n")
+        header = {"model": record["name"], "ran_on": ran_on, **more}
+        with contextlib.closing(Lines(options.out / result, header, options.keep)) as file:
             try:
                 for frame, picture, tensors in _chain(first, ready):
                     outputs: list[Any] = []
@@ -188,7 +188,7 @@ def watch(
                         outputs.append(output)
                     fields = read(outputs, picture)
                     entry = {"frame": frame.number, "seconds": round(frame.seconds, 3), **fields}
-                    file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                    file.write(entry)
                     count += 1
                     passed = time.monotonic() - start
                     if page is not None:
@@ -204,6 +204,59 @@ def watch(
         if page is not None:
             page.close()
     return Summary(ran_on, count, count / passed)
+
+
+def add_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
+    parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
+    help_keep = "begin the file of a camera anew after this many MB and keep one older file, for long runs"
+    parser.add_argument("--keep", type=float, metavar="MB", help=help_keep)
+
+
+def watch_text(
+    record: "dict[str, Any]",
+    options: argparse.Namespace,
+    say: "Callable[[str], object]",
+    read: "Callable[[list[Any], Any], tuple[dict[str, Any], str]]",
+    result: str,
+) -> str:
+    """For answers about the whole picture. `read`: (outputs, frame) -> its fields, and the text on the page."""
+    latest = ""
+
+    def fields(outputs: "list[Any]", image: Any) -> "dict[str, Any]":
+        nonlocal latest
+        answer, latest = read(outputs, image)
+        return answer
+
+    done = watch(str(options.images), record, options, fields, say, lambda: {"text": latest}, result=result)
+    return f"{done.frames} frames, {done.per_second:.1f} per second\nwritten: {options.out / result}\n"
+
+
+class Lines:
+    """A file with one JSON object per line. With `keep` it never gets much larger than that many MB."""
+
+    def __init__(self, path: Path, header: "dict[str, Any]", keep: "float | None") -> None:
+        self._path, self._header = path, header
+        self._limit = None if keep is None else keep * 1e6
+        self._start()
+
+    def _start(self) -> None:
+        self._file = self._path.open("w", encoding="utf-8", buffering=1)
+        self._size = 0
+        self._put(self._header)
+
+    def _put(self, entry: "dict[str, Any]") -> None:
+        self._size += self._file.write(json.dumps(entry, ensure_ascii=False) + "\n")
+
+    def write(self, entry: "dict[str, Any]") -> None:
+        if self._limit is not None and self._size > self._limit:
+            self._file.close()
+            self._path.replace(self._path.with_name(f"older-{self._path.name}"))
+            self._start()
+        self._put(entry)
+
+    def close(self) -> None:
+        self._file.close()
 
 
 def _chain(first: T, rest: "Iterator[T]") -> "Iterator[T]":

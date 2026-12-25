@@ -29,6 +29,50 @@ PYTHONPATH="${{PYTHONPATH:-}}" exec python3 -B /{base}/start.py --package /{base
 """
 # Started by path, so that Python does not search the user's current folder.
 MAIN = "from gemlift.apps.{app} import main\n\nraise SystemExit(main())\n"
+UNIT = """\
+# Written by gemlift. Your options belong into /etc/default/{name}, not here.
+[Unit]
+Description={title}: {does}
+StartLimitIntervalSec=0
+
+[Service]
+EnvironmentFile=/etc/default/{name}
+ExecStart=/usr/bin/{name} $OPTIONS --out /var/lib/{name}/result --keep 100
+WorkingDirectory=/var/lib/{name}
+StateDirectory={name}
+Restart=on-failure
+RestartSec=10
+KillSignal=SIGINT
+
+[Install]
+WantedBy=multi-user.target
+"""
+OPTIONS = """\
+# Options of {name} when it starts with the board. Off until you say:
+# sudo systemctl enable --now {name}
+OPTIONS="/dev/video2"
+"""
+SCRIPTS = {
+    "postinst": """\
+#!/bin/sh
+set -e
+if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
+    systemctl daemon-reload
+    systemctl try-restart {name}.service || true
+fi
+""",
+    "prerm": """\
+#!/bin/sh
+set -e
+if [ "$1" = remove ] && [ -d /run/systemd/system ]; then systemctl disable --now {name}.service || true; fi
+""",
+    "postrm": """\
+#!/bin/sh
+set -e
+if [ -d /run/systemd/system ]; then systemctl daemon-reload || true; fi
+if [ "$1" = purge ]; then rm -rf /var/lib/{name}; fi
+""",
+}
 LABELS = """\
 
 Files: {base}/{file}
@@ -117,6 +161,9 @@ def build(
     files[f"{base}/app.json"] = json.dumps(app.settings, ensure_ascii=False).encode()
     files[f"{base}/start.py"] = MAIN.format(app=app.module).encode()
     files[f"usr/bin/{name}"] = START.format(env_file=profile.checks.env_file, base=base).encode()
+    files[f"usr/lib/systemd/system/{name}.service"] = UNIT.format(name=name, title=title, does=app.does).encode()
+    settings_file = f"etc/default/{name}"
+    files[settings_file] = OPTIONS.format(name=name).encode()
     notice = COPYRIGHT + _notice(manifest, base, "model", "app.json")
     if then:
         files |= _model_files(f"{base}/{FOLDER}", then[1], _second_record(manifest, record, *then))
@@ -139,7 +186,7 @@ def build(
         "Maintainer": maintainer,
         "Installed-Size": str(sum(-(-len(content) // 1024) for content in files.values())),
         "Depends": ", ".join(needs),
-        **({"Suggests": "python3-opencv"} if app.video else {}),
+        "Suggests": "python3-opencv",
         "Section": "science",
         "Priority": "optional",
         "Description": f"{title} {manifest.task} for {profile.name}\n"
@@ -147,10 +194,16 @@ def build(
         f" Compiled for Edge AI SDK {record['sdk']}, artifact {keys}. Built with gemlift.",
     }
     control = "".join(f"{field}: {value}\n" for field, value in fields.items())
-    sums = "".join(f"{hashlib.md5(files[path], usedforsecurity=False).hexdigest()}  {path}\n" for path in sorted(files))
+    sums = "".join(
+        f"{hashlib.md5(files[path], usedforsecurity=False).hexdigest()}  {path}\n"
+        for path in sorted(files)
+        if path != settings_file
+    )
+    about = {"control": control, "md5sums": sums, "conffiles": f"/{settings_file}\n"}
+    about |= {script: text.format(name=name) for script, text in SCRIPTS.items()}
     members = {
         "debian-binary": b"2.0\n",
-        "control.tar.gz": _tar({"control": control.encode(), "md5sums": sums.encode()}),
+        "control.tar.gz": _tar({path: text.encode() for path, text in about.items()}),
         "data.tar.gz": _tar(files),
     }
     out.mkdir(parents=True, exist_ok=True)
@@ -199,7 +252,7 @@ def _notice(manifest: ModelManifest, base: str, folder: str, settings: str) -> s
 
 
 def _tar(files: Mapping[str, bytes]) -> bytes:
-    """Everything owned by root, no times; programs in usr/bin are executable."""
+    """Everything owned by root, no times; programs in usr/bin and the package's scripts are executable."""
     folders = {str(parent) for path in files for parent in Path(path).parents if str(parent) != "."}
     buffer = io.BytesIO()
     with gzip.GzipFile(fileobj=buffer, mode="wb", mtime=0) as packed, tarfile.open(fileobj=packed, mode="w") as archive:
@@ -208,7 +261,7 @@ def _tar(files: Mapping[str, bytes]) -> bytes:
             entry.uname = entry.gname = "root"
             if path in files:
                 entry.size = len(files[path])
-                entry.mode = 0o755 if path.startswith("usr/bin/") else 0o644
+                entry.mode = 0o755 if path.startswith("usr/bin/") or path in SCRIPTS else 0o644
                 archive.addfile(entry, io.BytesIO(files[path]))
             else:
                 entry.type, entry.mode = tarfile.DIRTYPE, 0o755

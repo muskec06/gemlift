@@ -32,7 +32,6 @@ class Application(NamedTuple):
     settings: dict[str, Any]
     files: tuple[str, ...] = ()
     """More files of gemlift it needs on the board."""
-    video: bool = True
 
 
 class Task(Protocol):

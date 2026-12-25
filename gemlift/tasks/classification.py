@@ -47,7 +47,7 @@ class Classification:
 
     def application(self, manifest: ModelManifest, models_dir: Path) -> Application:
         settings = {"logits": _how(manifest).output == "logits", "classes": self.class_names(manifest, models_dir)}
-        return Application("classify", "Says what is on images", settings, ("classes.py",), video=False)
+        return Application("classify", "Says what is on images", settings, ("classes.py",))
 
     def output_kind(self, manifest: ModelManifest) -> None:
         return None

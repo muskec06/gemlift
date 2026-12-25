@@ -3,8 +3,8 @@
 Each session does the first "pending" or "partial" step in the table below.
 Rules: CLAUDE.md → "Session routine".
 
-**Next step:** the board run (nothing pending without it; ideas in [backlog](backlog.md)). When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
-**Report counter:** 0/4 finished steps (interim report at 4; phase report at phase end)
+**Next step:** the first pending step of phase 11, without the board. When a results/ folder exists: gates [0/05b](steps/phase-0/05b-phase0-gate.md), [1/05](steps/phase-1/05-phase1-gate.md), [2/05](steps/phase-2/05-phase2-gate.md), [3/04](steps/phase-3/04-phase3-gate.md), [4/04](steps/phase-4/04-phase4-gate.md), [5/03](steps/phase-5/03-phase5-gate.md), in this order. Second board: [6/02](steps/phase-6/02-second-board.md).
+**Report counter:** 2/4 finished steps (interim report at 4; phase report at phase end)
 **Last report:** [2026-12-25 phase 10 end](reports/2026-12-25-phase-10-phase-end.md)
 **Last board run:** none
 **Finished phases:** none
@@ -115,29 +115,39 @@ Rules: CLAUDE.md → "Session routine".
 | [04-chain](steps/phase-10/04-chain.md) | done |
 | [05-odd-ones](steps/phase-10/05-odd-ones.md) | done |
 
+## Phase 11 — From your own photos
+
+| Step | State |
+| --- | --- |
+| [01-train-classes](steps/phase-11/01-train-classes.md) | pending |
+| [02-train-objects](steps/phase-11/02-train-objects.md) | pending |
+| [03-fault-place](steps/phase-11/03-fault-place.md) | pending |
+| [04-camera](steps/phase-11/04-camera.md) | done |
+| [05-service](steps/phase-11/05-service.md) | done |
+| [06-few-photos](steps/phase-11/06-few-photos.md) | pending |
+
 ## Handoff notes (last 3)
+
+### phase-11/05 service — done (this commit)
+- What exists: `UNIT`, `OPTIONS`, `SCRIPTS` in package.py; `video.Lines` (`--keep MB`)
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py -k starts_with`
+- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
+- Decision: D-086.
+- Open/problem: No systemd ran the service yet: the unit is checked with systemd-analyze, starting it needs the board.
+
+### phase-11/04 camera — done (this commit)
+- What exists: `video.watch_text` and `video.add_options` in apps/video.py; classify.py and odd.py have `_watch`; the page shows `text` and `place`
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py`
+- Decision: -
 
 ### phase-10/03 depth — done (this commit)
 - What exists: gemlift/depthmap.py, tasks/depth.py (`compare`), apps/depth.py, examples/midas-small; `places` in classmap.py
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run pytest -q tests/test_depth.py`
-- Board: after "Once" in docs/board-setup.md, `git pull && bash scripts/board-test.sh --push --sudo`; expect `board-test: OK`. All open gates wait for it.
 - Decision: D-081, D-082 (owner allowed such models and data).
 - Open/problem: Weak outdoors (delta_1 0.59), compiled or not. Compiling takes 12 minutes here with three at once.
-
-### phase-10/05 odd ones — done (this commit)
-- What exists: gemlift/oddness.py (`describe`, `learn`, `load`), tasks/anomaly.py, apps/odd.py (`App.judge` sees all images at once), `compile.outputs` (`with_outputs` in model/graph.py), examples/mobilenet-v2-odd
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run pytest -q tests/test_oddness.py`
-- Decision: D-078 to D-080.
-- Open/problem: Good for one part per photo in a fixed place, not for loose pieces (docs/en/own-model.md).
-
-### phase-10/04 chain — done (this commit)
-- What exists: gemlift/apps/second.py (`Second`, `second_model`), `build(..., then=)`, `App.about`; readers of applications get the image, not its size
-- Next step will use: the same reading code; board results first if results/ has any.
-- Run: `uv run pytest -q tests/test_package.py`
-- Decision: D-077.
-- Open/problem: Two sessions at once on the board's accelerator: untried.
 
 ## Tried and rejected
 - YOLOX-nano in 8 bit: mAP@0.5 0.008, 0.15 with one scale per channel. Cause: weight ranges in depthwise Conv_44 differ 350 times between channels. 16 bit works (docs/en/own-model.md, section 4).

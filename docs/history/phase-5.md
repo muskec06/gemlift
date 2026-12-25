@@ -157,3 +157,17 @@
 - Next step will use: the same reading code; board results first if results/ has any.
 - Run: `uv run gemlift --help`
 - Decision: D-076 (depth waits for the owner).
+
+### phase-10/04 chain — done (this commit)
+- What exists: gemlift/apps/second.py (`Second`, `second_model`), `build(..., then=)`, `App.about`; readers of applications get the image, not its size
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py`
+- Decision: D-077.
+- Open/problem: Two sessions at once on the board's accelerator: untried.
+
+### phase-10/05 odd ones — done (this commit)
+- What exists: gemlift/oddness.py (`describe`, `learn`, `load`), tasks/anomaly.py, apps/odd.py (`App.judge` sees all images at once), `compile.outputs` (`with_outputs` in model/graph.py), examples/mobilenet-v2-odd
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_oddness.py`
+- Decision: D-078 to D-080.
+- Open/problem: Good for one part per photo in a fixed place, not for loose pieces (docs/en/own-model.md).

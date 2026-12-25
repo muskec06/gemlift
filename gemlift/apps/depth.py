@@ -20,8 +20,7 @@ VIDEO_WIDTH = 256
 def _add_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--draw", action="store_true", help="also save the images as colors, bright is near")
     parser.add_argument("--maps", action="store_true", help="also save gray PNG files, 0 far to 255 near")
-    parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
-    parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
+    video.add_options(parser)
 
 
 def _read(

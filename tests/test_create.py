@@ -14,6 +14,7 @@ from gemlift.cli import app
 from gemlift.model import load_manifest
 from gemlift.model.create import default_name
 
+EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 ANSWERS = ["--task", "classification", "--pixels", "imagenet", "--license", "MIT"]
 
 
@@ -39,7 +40,7 @@ def test_writes_a_manifest_ready_to_compile(tmp_path: Path) -> None:
     (photos := tmp_path / "photos").mkdir()
     Image.new("RGB", (8, 8)).save(photos / "a.jpg")
     path = model_file(tmp_path, ["batch", 3, 32, 48])
-    code, output = init(tmp_path, path, *ANSWERS, "--images", str(photos))
+    code, output = init(tmp_path, path, *ANSWERS, "--images", str(photos), "--test-images", str(photos))
     assert code == 0, output
     assert "input 'photo' [1, 3, 32, 48] float32" in output
     manifest = load_manifest(tmp_path / "new" / "gemlift.yaml")
@@ -47,6 +48,7 @@ def test_writes_a_manifest_ready_to_compile(tmp_path: Path) -> None:
     assert manifest.source.sha256 == hashlib.sha256(path.read_bytes()).hexdigest()
     assert manifest.preprocessing.mean == (123.675, 116.28, 103.53)
     assert manifest.calibration_set == "../photos"
+    assert manifest.test_set == "../photos"
     assert (tmp_path / "models" / "my-net-v2" / "My Net_v2.onnx").is_file()
     code, output = init(tmp_path, path, *ANSWERS)
     assert (code, "exists" in output) == (1, True)
@@ -62,6 +64,40 @@ def test_labels(tmp_path: Path) -> None:
     assert section and section.labels
     assert (section.output, section.labels.url) == ("logits", names.as_uri())
     assert (tmp_path / "models" / "my-net-v2" / "names.txt").is_file()
+
+
+def test_like_another_model(tmp_path: Path) -> None:
+    (names := tmp_path / "names.txt").write_text("nut\nscrew\n")
+    path = model_file(tmp_path, [1, 3, 32, 32])
+    like = ["--license", "MIT", "--like", str(EXAMPLES / "yolox-nano" / "gemlift.yaml")]
+    assert "needs --labels" in init(tmp_path, path, *like)[1]
+    assert "already says" in init(tmp_path, path, *like, "--task", "other")[1]
+    code, output = init(tmp_path, path, *like, "--labels", str(names))
+    assert code == 0, output
+    manifest = load_manifest(tmp_path / "new" / "gemlift.yaml")
+    example = load_manifest(EXAMPLES / "yolox-nano" / "gemlift.yaml")
+    assert manifest.detection and example.detection
+    assert manifest.detection.classes == ("nut", "screw")
+    assert (manifest.detection.format, manifest.preprocessing) == ("yolox", example.preprocessing)
+    assert (manifest.name, manifest.input.shape, manifest.test_set) == ("my-net-v2", (1, 3, 32, 32), None)
+
+
+def test_like_a_classification_model(tmp_path: Path) -> None:
+    (names := tmp_path / "names.txt").write_text("cat\ndog\n")
+    path = model_file(tmp_path, [1, 3, 32, 32])
+    like = ["--license", "MIT", "--like", str(EXAMPLES / "mobilenet-v2" / "gemlift.yaml"), "--labels", str(names)]
+    assert "needs --labels-license" in init(tmp_path, path, *like)[1]
+    code, output = init(tmp_path, path, *like, "--labels-license", "MIT")
+    assert code == 0, output
+    manifest = load_manifest(tmp_path / "new" / "gemlift.yaml")
+    assert manifest.classification and manifest.classification.labels
+    assert manifest.classification.labels.url == names.as_uri()
+    assert manifest.compile.options == {"advanced_options:quantization_scale_type": 4}
+
+
+def test_like_a_model_with_settings_of_its_own(tmp_path: Path) -> None:
+    like = ["--license", "MIT", "--like", str(EXAMPLES / "yolox-nano-lite" / "gemlift.yaml")]
+    assert "of that one model" in init(tmp_path, model_file(tmp_path, [1, 3, 32, 32]), *like)[1]
 
 
 def test_asks_what_the_file_does_not_say(tmp_path: Path) -> None:

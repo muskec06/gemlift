@@ -14,7 +14,7 @@ from pydantic import ValidationError
 
 from gemlift.download import file_sha256
 from gemlift.model.graph import DTYPES, GraphInput, read_graph
-from gemlift.model.manifest import ModelManifest
+from gemlift.model.manifest import ModelManifest, load_manifest
 
 
 class CreateError(Exception):
@@ -36,6 +36,29 @@ NORMALIZATION: dict[Pixels, tuple[list[float], list[float]]] = {
     Pixels.minus_one_to_one: ([127.5], [0.007843]),
     Pixels.raw: ([0.0], [1.0]),
 }
+
+
+def settings_like(example: Path, classes: list[str] | None) -> dict[str, Any]:
+    """What a manifest says about reading images and answers, for a model trained from its model.
+
+    `classes`: names that replace the example's, where the manifest itself lists them.
+    """
+    load_manifest(example)
+    data: dict[str, Any] = yaml.safe_load(example.read_text(encoding="utf-8"))
+    compile_settings: dict[str, Any] = data.pop("compile", {})
+    if set(compile_settings) - {"options"}:
+        raise CreateError(
+            f"{example}: its compile settings name parts of that one model; write the manifest without it"
+        )
+    for own in ("name", "source", "input", "target", "calibration_set", "test_set"):
+        data.pop(own, None)
+    data.get("classification", {}).pop("labels", None)
+    for section in data.values():
+        if isinstance(section, dict) and "classes" in section:
+            if not classes:
+                raise CreateError("--like this example needs --labels, the class names of your model")
+            section["classes"] = classes
+    return data | ({"compile": compile_settings} if compile_settings else {})
 
 
 def is_url(model: str) -> bool:
@@ -62,10 +85,12 @@ def build_manifest(
     board: str,
     sdk: str,
     labels: dict[str, str] | None = None,
+    test_images: Path | None = None,
+    like: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """The manifest for `file` as plain data. `size` is width, height; `folder` is where the manifest goes.
 
-    `labels`: url, sha256 and license of a label file.
+    `labels`: url, sha256 and license of a label file. `like`: from `settings_like`, wins over what is derived.
     """
     graph = read_graph(file)
     inputs = graph.inputs
@@ -92,12 +117,18 @@ def build_manifest(
         },
         "target": {"board": board, "sdk": sdk},
     }
-    if task == "classification":
+    if like is not None:
+        data |= like
+        if labels and "classification" in data:
+            data["classification"]["labels"] = labels
+    elif task == "classification":
         ends = {node.op for node in graph.nodes[-2:]}  # the softmax may be followed by a reshape
         section: dict[str, Any] = {"output": "probabilities" if "Softmax" in ends else "logits"}
         data["classification"] = section | ({"labels": labels} if labels else {})
     if images is not None:
         data["calibration_set"] = os.path.relpath(images, folder)
+    if test_images is not None:
+        data["test_set"] = os.path.relpath(test_images, folder)
     try:
         ModelManifest.model_validate(data)
     except ValidationError as exc:

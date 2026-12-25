@@ -32,7 +32,18 @@ function draw(picture, about) {
   pen.drawImage(picture, 0, 0);
   pen.font = `${size}px system-ui, sans-serif`;
   pen.lineWidth = size / 6;
-  const listed = about.map ? drawMap(about, width, height, size) : [];
+  const listed = about.map ? drawMap(about, width, height, size) : about.text ? [about.text] : [];
+  if (about.text && !about.map) {  // an answer about the whole picture
+    pen.fillStyle = about.odd ? COLOR : "#00c8ff";
+    pen.fillRect(0, 0, pen.measureText(about.text).width + size / 2, size * 1.4);
+    pen.fillStyle = "#000";
+    pen.fillText(about.text, size / 4, size * 1.05);
+    if (about.place) {
+      const [x1, y1, x2, y2] = about.place;
+      pen.strokeStyle = COLOR;
+      pen.strokeRect(x1, y1, x2 - x1, y2 - y1);
+    }
+  }
   for (const item of about.objects || []) {
     const sure = name => item.points[name][2] >= about.sure_point;
     pen.strokeStyle = "#00c8ff";

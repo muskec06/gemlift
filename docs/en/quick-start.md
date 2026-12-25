@@ -198,7 +198,8 @@ sudo gemlift-mobilenet-v2-odd new-photos --good known/good.npz --out result
 
 The first command also shows how odd each good photo is among the others; remove bad
 photos and learn again. The second prints `good 0.71` or `odd 1.35`: above 1.00 is
-beyond the limit. What it can find and what not:
+beyond the limit. The second also takes a video or a camera, and `--web 8080` as above;
+it writes `odd.jsonl`. What it can find and what not:
 [Find what looks different](own-model.md#find-what-looks-different).
 
 #### Two models in a row
@@ -223,6 +224,29 @@ In a video every object of every frame costs a run of the second model. With
 `--track` or `--count` it is asked at the 1st, 2nd, 4th, 8th ... sight of an object,
 and the class with the highest sum so far counts. How fast this is on the board
 has not been measured.
+
+#### Start with the board
+
+A package can start its program whenever the board gets power. It is off until you say so.
+Write the options into `/etc/default/gemlift-yolox-nano-lite`, for example:
+
+```text
+OPTIONS="/dev/video2 --web 8080"
+```
+
+```bash
+sudo systemctl enable --now gemlift-yolox-nano-lite
+```
+
+```bash
+journalctl -u gemlift-yolox-nano-lite -f
+```
+
+The last one shows what the program says. If it fails, for example because the camera is
+unplugged, it starts again after 10 seconds. The results are in
+`/var/lib/gemlift-yolox-nano-lite/result/`; the file starts anew at every start and after
+100 MB, with one older file kept. `sudo systemctl disable --now gemlift-yolox-nano-lite` ends
+it. Removing the package ends it too, and `sudo apt purge` deletes the results.
 
 ## If something fails
 

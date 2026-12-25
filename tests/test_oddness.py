@@ -44,6 +44,19 @@ def test_odd_ones_are_beyond_the_limit(tmp_path: Path) -> None:
     assert [good.oddness(row) for row in rows(photos(3, 4))] == [known.oddness(row) for row in rows(photos(3, 4))]
 
 
+def test_where_it_is_odd(tmp_path: Path) -> None:
+    good, _ = oddness.learn(rows(photos(30, 1)), 0.1)
+    (maps,) = photos(1, 2)[0]
+    fine = good.oddness(oddness.describe([maps]))
+    maps[0, :, 1, 3] += 0.8
+    seen = oddness.describe([maps])
+    assert good.oddness(seen) > fine
+    assert good.oddest_place(seen) == (0.5, 0, 1, 0.75)
+    larger = oddness.describe([maps, np.repeat(np.repeat(maps, 2, 2), 2, 3)])
+    assert larger.places.shape == (4, 4, 12)
+    assert np.allclose(larger.places[:, :, :6], larger.places[:, :, 6:])
+
+
 def test_what_does_not_fit(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="at least 10 good photos, got 9"):
         oddness.learn(rows(photos(9, 1)), 0.1)
@@ -59,9 +72,12 @@ def test_what_does_not_fit(tmp_path: Path) -> None:
     (tmp_path / "text.npz").write_text("hello")
     with pytest.raises(ValueError, match="not a file written by --learn"):
         oddness.load(tmp_path / "text.npz", "one")
-    alike = [np.ones(4)] * 12  # the same photo again and again
+    alike = [oddness.describe([np.ones((1, 4))])] * 12  # the same photo again and again
     same, _ = oddness.learn(alike, 0.1)
-    assert same.oddness(np.ones(4)) <= 1 < same.oddness(np.full(4, 1.1))
+    assert same.oddness(alike[0]) <= 1 < same.oddness(oddness.describe([np.full((1, 4), 1.1)]))
+    assert same.oddest_place(alike[0]) is None  # a model without maps
+    with pytest.raises(ValueError, match="must be a multiple"):
+        oddness.describe([np.zeros((1, 3, 6, 6)), np.zeros((1, 3, 4, 4))])
 
 
 def test_accuracy(tmp_path: Path) -> None:

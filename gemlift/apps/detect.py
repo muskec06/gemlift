@@ -59,8 +59,7 @@ def _add_options(parser: argparse.ArgumentParser) -> None:
         help="video: count objects over this line, or in this zone (more points); shares of the image, 0 to 1; repeat",
     )
     parser.add_argument("--send", metavar="HOST:PORT", help="with --count: each event as JSON over UDP, local network")
-    parser.add_argument("--web", type=int, metavar="PORT", help="show a video or camera in the browser, for everyone")
-    parser.add_argument("--seconds", type=float, help="stop a video or camera after this time")
+    video.add_options(parser)
 
 
 def _watch(

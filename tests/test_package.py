@@ -95,6 +95,25 @@ def test_debian_accepts_it(tmp_path: Path, installed: Path) -> None:
     assert not list(installed.rglob("*.so*"))  # no vendor libraries
 
 
+def test_starts_with_the_board_when_asked(tmp_path: Path, installed: Path) -> None:
+    name = "gemlift-yolox-nano-lite"
+    unit = installed / f"usr/lib/systemd/system/{name}.service"
+    assert not list(installed.rglob("*.wants"))  # off after installing
+    assert (installed / f"etc/default/{name}").read_text().endswith('OPTIONS="/dev/video2"\n')
+    package = next(tmp_path.glob("*.deb"))
+    subprocess.run(["dpkg-deb", "--control", str(package), str(tmp_path / "about")], check=True)
+    assert (tmp_path / "about" / "conffiles").read_text() == f"/etc/default/{name}\n"
+    for script in ("postinst", "prerm", "postrm"):
+        subprocess.run(["sh", "-n", str(tmp_path / "about" / script)], check=True)
+        assert os.access(tmp_path / "about" / script, os.X_OK)
+    if shutil.which("systemd-analyze") is None:
+        pytest.skip("needs systemd-analyze")
+    text = unit.read_text().replace(f"/usr/bin/{name}", str(installed / "usr/bin" / name))
+    (copy := tmp_path / unit.name).write_text(text)
+    done = subprocess.run(["systemd-analyze", "verify", "--man=no", str(copy)], capture_output=True, text=True)
+    assert (done.returncode, unit.name in done.stderr) == (0, False), done.stderr
+
+
 def test_the_application(tmp_path: Path, installed: Path) -> None:
     (tmp_path / "runtime").mkdir()
     (tmp_path / "runtime" / "onnxruntime.py").write_text(RUNTIME)
@@ -325,6 +344,13 @@ def test_the_application_for_classes(tmp_path: Path, artifact: Path) -> None:
     result = json.loads((tmp_path / "classes" / "classes.json").read_text())
     assert result["images"][0]["classes"][0] == {"class": "lighthouse", "label": 1, "probability": 0.8808}
 
+    (tmp_path / "cv2.py").write_text(CV2)
+    watch = [*command[:-1], "street.mp4", "--top", "1"]
+    done = subprocess.run(watch, cwd=tmp_path, env=environment, capture_output=True, text=True)
+    assert re.search(r"\n6 frames, .*\nwritten: classes/classes.jsonl\n", done.stdout), done.stderr
+    entry = json.loads((tmp_path / "classes" / "classes.jsonl").read_text().splitlines()[6])
+    assert entry == {"frame": 5, "seconds": 2.5, "classes": result["images"][0]["classes"][:1]}
+
     (base / "app.json").write_text('{"logits": true, "classes": ["a", "b", "c"]}')
     done = subprocess.run(command, cwd=tmp_path, env=environment, capture_output=True, text=True)
     assert (done.returncode, "3 names, the model gives 2 scores" in done.stderr) == (1, True)
@@ -428,13 +454,34 @@ def test_the_application_for_odd_ones(tmp_path: Path, artifact: Path) -> None:
 
     done = start("good", "--learn", "--out", "known")
     assert "\nlearned from 12 photos: known/good.npz\nwritten: known/odd.json\n" in done.stdout, done.stderr
-    done = start("new", "--good", "known/good.npz")
-    assert re.search(r"\n105.png: good 0\.\d\d\n200.png: odd \d+\.\d\d\nwritten: odd/odd.json\n", done.stdout), (
-        done.stderr
-    )
+    Image.open(tmp_path / "new" / "105.png").save(tmp_path / "new" / "spot.png")
+    with Image.open(tmp_path / "new" / "spot.png") as spot:
+        spot.paste((250, 0, 0), (0, 32, 16, 48))
+        spot.save(tmp_path / "new" / "spot.png")
+    done = start("new", "--good", "known/good.npz", "--draw")
+    lines = [" ".join(line.split()[:2]) for line in done.stdout.splitlines()]
+    assert lines[-4:-1] == ["105.png: good", "200.png: odd", "spot.png: odd"], done.stdout + done.stderr
     images = json.loads((tmp_path / "odd" / "odd.json").read_text())["images"]
-    assert [(entry["file"], entry["odd"]) for entry in images] == [("105.png", False), ("200.png", True)]
-    assert "at least 10 good photos, got 2" in start("new", "--learn").stderr
+    assert [(entry["file"], entry["odd"]) for entry in images] == [
+        ("105.png", False),
+        ("200.png", True),
+        ("spot.png", True),
+    ]
+    x1, y1, x2, y2 = images[2]["place"]
+    assert (x1 <= 0 < 16 <= x2, y1 <= 32 < 48 <= y2, "place" in images[0]) == (True, True, False)
+    marked = Image.open(tmp_path / "odd" / "spot.odd.png")
+    assert (marked.size, marked.getpixel((x1, y1))) == ((64, 64), (255, 64, 0))
+    (tmp_path / "cv2.py").write_text(CV2)
+    done = start("street.mp4", "--good", "known/good.npz")
+    assert "\n6 frames, " in done.stdout, done.stderr
+    entry = json.loads((tmp_path / "odd" / "odd.jsonl").read_text().splitlines()[6])
+    assert (entry["frame"], entry["odd"], entry["oddness"] > 1) == (5, True, True)
+    assert "needs a folder of photos" in start("street.mp4", "--learn").stderr
+    assert "\n6 frames, " in start("street.mp4", "--good", "known/good.npz", "--keep", "0.0003").stdout
+    parts = [(tmp_path / "odd" / f"{start}odd.jsonl").read_text().splitlines() for start in ("older-", "")]
+    assert [json.loads(part[0])["model"] for part in parts] == ["mobilenet-v2-odd"] * 2
+    assert (json.loads(parts[1][-1])["frame"], len(parts[0]) + len(parts[1])) == (5, 2 + 6)
+    assert "at least 10 good photos, got 3" in start("new", "--learn").stderr
     assert "one of the arguments --learn --good is required" in start("new").stderr
 
 
@@ -524,10 +571,10 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
     clean = CLEAN
     if manifest.anomaly:
         clean = clean.replace("images --out", "images --learn --out")
-        clean = clean.replace("VIDEO", "PACKAGE images --good result/good.npz --out result")
-    videos = manifest.task not in ("classification", "anomaly")
-    clean = clean.replace("VIDEO", VIDEO if videos else "").replace("PACKAGE", f"gemlift-{name}")
-    clean = clean.replace("MORE", "--tiles 2x1 --count all=0,0,1,0,1,1,0,1" if manifest.detection else "")
+        clean = clean.replace("VIDEO", "PACKAGE images --good result/good.npz --out result\nVIDEO")
+    clean = clean.replace("VIDEO", VIDEO).replace("PACKAGE", f"gemlift-{name}")
+    more = {"detection": "--tiles 2x1 --count all=0,0,1,0,1,1,0,1", "anomaly": "--good result/good.npz"}
+    clean = clean.replace("MORE", more.get(manifest.task, ""))
     command = ["docker", "run", "--rm", "--network", "host", "--shm-size", "2g", "-v", f"{tmp_path}:/work"]
     command += ["-v", f"{unpacked}:/vendor:ro", "-e", "http_proxy", "-e", "https_proxy"]
     done = subprocess.run(
@@ -547,7 +594,6 @@ def test_install_on_clean_ubuntu(tmp_path: Path, name: str) -> None:
         "anomaly": ("odd.json", "oddness"),
         "depth": ("depth.json", "near"),
     }[manifest.task]
-    if videos:
-        assert "\n3 frames, " in done.stdout
-        assert len((tmp_path / "result" / f"{file}l").read_text().splitlines()) == 4
+    assert "\n3 frames, " in done.stdout
+    assert len((tmp_path / "result" / f"{file}l").read_text().splitlines()) == 4
     assert json.loads((tmp_path / "result" / file).read_text())["images"][0][field]

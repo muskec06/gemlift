@@ -7,6 +7,41 @@ is YOLOX-nano from its authors' release: `examples/yolox-nano/gemlift.yaml`.
 > Compiling is tested on a PC. Nothing here has been tried on a real board yet;
 > see [STATUS](../STATUS.md).
 
+## Teach it your own classes
+
+No model yet, only photos? Put them into one folder per class, 10 or more in each,
+better 100, taken with the camera and light used later:
+
+```text
+photos/good/1.jpg
+photos/scratch/2.jpg
+```
+
+[`training/classify.py`](../../training/classify.py) teaches MobileNet v2 these classes. It is one file and runs
+without gemlift. On [Kaggle](https://www.kaggle.com/code) or
+[Colab](https://colab.research.google.com/), in a notebook with a GPU and internet
+switched on, with your photos uploaded:
+
+```text
+!pip install -q torch torchvision onnx onnxscript
+!wget -q https://raw.githubusercontent.com/muskec06/gemlift/main/training/classify.py
+!python classify.py /kaggle/input/my-photos --out trained
+!zip -qr trained.zip trained
+```
+
+Download `trained.zip` and unpack it. It has the model, the class names and photos for
+calibration and for the test. The model has not learned from the test photos, a fifth of all:
+
+```bash
+uv run gemlift model init trained/model.onnx --task classification --pixels imagenet --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
+```
+
+`--license` is for your model: choose what you want to give it. Go on with step 2,
+"See what the accelerator can take". Tried on a PC without a GPU: TRAINEN
+
+`--no-flip` is for classes where left and right matter, such as arrows. Photos cut from
+one video look alike: the test then says more than is true, so keep whole videos apart.
+
 ## Export from PyTorch
 
 ```python

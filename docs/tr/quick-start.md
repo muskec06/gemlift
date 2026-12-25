@@ -197,7 +197,8 @@ sudo gemlift-mobilenet-v2-odd new-photos --good known/good.npz --out result
 
 İlk komut, her sağlam fotoğrafın diğerleri arasında ne kadar farklı durduğunu da
 gösterir; kötü fotoğrafları çıkarıp yeniden öğretin. İkincisi `good 0.71` ya da `odd 1.35`
-yazar: 1.00'ın üstü sınırın dışıdır. Neyi bulup neyi bulamadığı:
+yazar: 1.00'ın üstü sınırın dışıdır. İkincisi video ve kamera da alır, yukarıdaki gibi
+`--web 8080` ile de; `odd.jsonl` yazar. Neyi bulup neyi bulamadığı:
 [Farklı görüneni bul](own-model.md#farklı-görüneni-bul).
 
 #### Art arda iki model
@@ -221,6 +222,29 @@ içinde `then` alanı. 16 pikselden küçük nesneler sorulmaz. İkinci model, h
 Videoda her karedeki her nesne, ikinci modelin bir kez çalışması demektir. `--track` ya
 da `--count` ile bir nesne 1., 2., 4., 8. ... görülüşünde sorulur ve o ana kadarki
 toplamı en yüksek sınıf geçerli olur. Bunun kartta ne kadar hızlı olduğu ölçülmedi.
+
+#### Kartla birlikte başlat
+
+Paket, karta her güç geldiğinde programını kendisi başlatabilir. Sen söyleyene kadar
+kapalıdır. Seçenekleri `/etc/default/gemlift-yolox-nano-lite` dosyasına yaz, örneğin:
+
+```text
+OPTIONS="/dev/video2 --web 8080"
+```
+
+```bash
+sudo systemctl enable --now gemlift-yolox-nano-lite
+```
+
+```bash
+journalctl -u gemlift-yolox-nano-lite -f
+```
+
+Sonuncusu programın yazdıklarını gösterir. Program hata verirse, örneğin kamera çıkarsa,
+10 saniye sonra yeniden başlar. Sonuçlar `/var/lib/gemlift-yolox-nano-lite/result/`
+içindedir; dosya her başlangıçta ve 100 MB'tan sonra baştan başlar, bir önceki dosya saklanır.
+`sudo systemctl disable --now gemlift-yolox-nano-lite` bunu bitirir. Paketi kaldırmak da
+bitirir; `sudo apt purge` sonuçları da siler.
 
 ## Bir şey ters giderse
 

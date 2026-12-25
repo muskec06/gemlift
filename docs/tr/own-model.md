@@ -7,6 +7,42 @@ YOLOX yazarlarının yayımladığı YOLOX-nano işleniyor:
 > Derleme PC'de denendi. Buradaki hiçbir şey henüz gerçek bir kartta
 > denenmedi; bkz. [STATUS](../STATUS.md).
 
+## Kendi sınıflarını öğret
+
+Henüz modelin yok, yalnız fotoğrafların mı var? Her sınıf için bir klasöre koy; her
+birinde en az 10, daha iyisi 100 tane, sonra da kullanılacak kamera ve ışıkla çekilmiş:
+
+```text
+photos/good/1.jpg
+photos/scratch/2.jpg
+```
+
+[`training/classify.py`](../../training/classify.py) bu sınıfları MobileNet v2'ye öğretir. Tek dosyadır, gemlift
+olmadan çalışır. [Kaggle](https://www.kaggle.com/code) ya da
+[Colab](https://colab.research.google.com/) üzerinde, GPU'su ve interneti açık bir not
+defterinde, fotoğraflarını yükledikten sonra:
+
+```text
+!pip install -q torch torchvision onnx onnxscript
+!wget -q https://raw.githubusercontent.com/muskec06/gemlift/main/training/classify.py
+!python classify.py /kaggle/input/my-photos --out trained
+!zip -qr trained.zip trained
+```
+
+`trained.zip` dosyasını indirip aç. İçinde model, sınıf adları, kalibrasyon ve sınama
+fotoğrafları vardır. Model, tümünün beşte biri olan sınama fotoğraflarından öğrenmemiştir:
+
+```bash
+uv run gemlift model init trained/model.onnx --task classification --pixels imagenet --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
+```
+
+`--license` senin modelinin lisansıdır: istediğini seç. 2. adımla, "Hızlandırıcı neyi
+alabilir, bak" ile sürdür. GPU'suz bir PC'de denendi: TRAINTR
+
+`--no-flip`, ok gibi sağı solu önemli sınıflar içindir. Aynı videodan kesilen
+fotoğraflar birbirine benzer: sınama o zaman gerçekte olduğundan iyi gösterir, bu yüzden
+videoları bütün olarak ayır.
+
 ## PyTorch'tan dışa aktar
 
 ```python
