@@ -233,10 +233,10 @@ klasörler olan bir klasör alır. Her ikinci sağlam fotoğraftan öğrenir, ka
 
 | [VisA](https://github.com/amazon-science/spot-diff) fotoğrafları, PC'de, ortalamalar | `auroc` | `odd_found` | `false_alarms` |
 | --- | --- | --- | --- |
-| 8 ürün, fotoğrafta bir tane: CPU | 0.908 | 0.78 | 0.14 |
-| Aynısı, emülasyon | 0.914 | 0.79 | 0.12 |
-| 4 ürün, fotoğrafta birkaç dağınık parça: CPU | 0.732 | 0.29 | 0.06 |
-| Aynısı, emülasyon | 0.710 | 0.25 | 0.10 |
+| 8 ürün, fotoğrafta bir tane: CPU | 0,908 | 0,78 | 0,14 |
+| Aynısı, emülasyon | 0,914 | 0,79 | 0,12 |
+| 4 ürün, fotoğrafta birkaç dağınık parça: CPU | 0,732 | 0,29 | 0,06 |
+| Aynısı, emülasyon | 0,710 | 0,25 | 0,10 |
 
 Her kusurlu fotoğraf her sağlamdan daha farklı görünüyorsa `auroc` 1, tahminde 0,5'tir.
 Yani tek parça aynı yerde ve aynı ışıkta duruyorsa işe yarar; dağınık parçalardaki
