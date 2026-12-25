@@ -31,6 +31,10 @@ class Answer(NamedTuple):
     text: str
 
 
+def find_images(source: Path, options: argparse.Namespace) -> "list[Path]":
+    return sorted(p for p in source.iterdir() if p.suffix.lower() in SUFFIXES) if source.is_dir() else [source]
+
+
 class App(NamedTuple):
     description: str
     sources: str
@@ -50,6 +54,7 @@ class App(NamedTuple):
         lambda seen, record, settings, options: (seen, "")
     )
     """(what `read` gave for all images, record, settings, options) -> the same for `answer`, and a line to say."""
+    find: "Callable[[Path, argparse.Namespace], list[Path]]" = find_images
 
 
 def main(app: App, argv: "list[str] | None" = None) -> int:
@@ -65,8 +70,8 @@ def main(app: App, argv: "list[str] | None" = None) -> int:
     created = not options.out.exists()  # a folder that was there keeps its owners
     say = _own_output(options.out)
     source: Path = options.images
-    images = sorted(p for p in source.iterdir() if p.suffix.lower() in SUFFIXES) if source.is_dir() else [source]
     try:
+        images = app.find(source, options)
         if app.watch is not None and is_video(str(source)):
             record, settings = read_record(options.package / "model"), _settings(options.package)
             say.write(app.watch(record, settings, options, say.write))

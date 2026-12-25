@@ -201,6 +201,23 @@ yazar: 1.00'ın üstü sınırın dışıdır. İkincisi video ve kamera da alı
 `--web 8080` ile de; `odd.jsonl` yazar. Neyi bulup neyi bulamadığı:
 [Farklı görüneni bul](own-model.md#farklı-görüneni-bul).
 
+`--draw` en çok farklı olan yeri işaretler.
+
+Aynı paket, her sınıftan birkaç fotoğraf görünce sınıfları da ayırır. Her sınıf için bir
+klasör: en az 3, daha iyisi 10 fotoğraf.
+
+```bash
+sudo gemlift-mobilenet-v2-odd kinds --learn-classes --out known
+```
+
+```bash
+sudo gemlift-mobilenet-v2-odd new-photos --classes known/classes.npz --out result
+```
+
+İkincisi sınıfı yazar; fotoğraf hiçbirine benzemiyorsa `unknown` (bilinmiyor) der. Bu ne
+zaman yeter, ne zaman eğitmek gerekir:
+[Birkaç fotoğraftan sınıf](own-model.md#birkaç-fotoğraftan-sınıf).
+
 #### Art arda iki model
 
 İkinci bir model, ilkinin bulduğu her nesne hakkında daha fazlasını söyleyebilir. İlki

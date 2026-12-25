@@ -202,6 +202,23 @@ beyond the limit. The second also takes a video or a camera, and `--web 8080` as
 it writes `odd.jsonl`. What it can find and what not:
 [Find what looks different](own-model.md#find-what-looks-different).
 
+`--draw` marks the place that differs most.
+
+The same package tells classes apart after seeing a few photos of each, in one folder per
+class: 3 or more, better 10.
+
+```bash
+sudo gemlift-mobilenet-v2-odd kinds --learn-classes --out known
+```
+
+```bash
+sudo gemlift-mobilenet-v2-odd new-photos --classes known/classes.npz --out result
+```
+
+The second prints the class, or `unknown` if a photo is like none of them. When this is
+enough and when to train instead:
+[Classes from a few photos](own-model.md#classes-from-a-few-photos).
+
 #### Two models in a row
 
 A second model can say more about each object the first one finds. It must be a

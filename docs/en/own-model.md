@@ -33,11 +33,15 @@ Download `trained.zip` and unpack it. It has the model, the class names and phot
 calibration and for the test. The model has not learned from the test photos, a fifth of all:
 
 ```bash
-uv run gemlift model init trained/model.onnx --task classification --pixels imagenet --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
+uv run gemlift model init trained/model.onnx --like examples/mobilenet-v2/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
 ```
 
-`--license` is for your model: choose what you want to give it. Go on with step 2,
-"See what the accelerator can take". Tried on a PC without a GPU: TRAINEN
+`--like` takes over how photos are read and the compiler settings from the example the
+training started from. `--license` is for your model: choose what you want to give it. Go on with step 2,
+"See what the accelerator can take". Tried on a PC without a GPU:
+four kinds of circuit board, each good or faulty, 512 photos to learn from and 128 to test
+with. Right were 92.2 % on the CPU and 90.6 % compiled, in emulation; all 100 nodes can go
+to the accelerator. Not tried on Kaggle or Colab yet.
 
 `--no-flip` is for classes where left and right matter, such as arrows. Photos cut from
 one video look alike: the test then says more than is true, so keep whole videos apart.
@@ -305,6 +309,27 @@ learn, 50 good and 60 faulty ones to test.
 `anomaly.false_alarms: 0.1` puts the limit where a tenth of the good photos lie beyond
 it; a smaller share finds fewer faults. How to use the package:
 [quick start](quick-start.md), section 6.
+
+It also marks the place that differs most, a square of about a fifth of the photo's
+width. On the CPU, with 50 faulty photos of each of the 12 products, this square touched the
+fault in 78 % of the photos with one part and in 54 % of those with loose pieces; a
+square put anywhere by chance touches it in 13 % and 7 %.
+
+### Classes from a few photos
+
+The package of the same example also learns classes without training: it compares the
+whole photo with the middle of each class. Measured on the CPU with VisA photos:
+
+| Photos of each class to learn from | 9 different products | 4 circuit boards, each good or faulty: 8 classes |
+| --- | --- | --- |
+| 3 | 100 % right | 75 % right |
+| 10 | 100 % | 85 % |
+| 20 | 100 % | 87 % |
+
+All photos of products it had not learned were called `unknown`, and under 1 % of the known
+ones. So a few photos are enough for things that look different as a whole. Where a
+small detail decides, train ([Teach it your own classes](#teach-it-your-own-classes)):
+with 48 to 80 photos of each, that got 92 % of the same 8 classes right.
 
 ### Keep it on one page
 

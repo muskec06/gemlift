@@ -33,11 +33,15 @@ defterinde, fotoğraflarını yükledikten sonra:
 fotoğrafları vardır. Model, tümünün beşte biri olan sınama fotoğraflarından öğrenmemiştir:
 
 ```bash
-uv run gemlift model init trained/model.onnx --task classification --pixels imagenet --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
+uv run gemlift model init trained/model.onnx --like examples/mobilenet-v2/gemlift.yaml --license Apache-2.0 --labels trained/labels.txt --labels-license Apache-2.0 --images trained/calibration --test-images trained/test --name my-classes --folder my-classes
 ```
 
-`--license` senin modelinin lisansıdır: istediğini seç. 2. adımla, "Hızlandırıcı neyi
-alabilir, bak" ile sürdür. GPU'suz bir PC'de denendi: TRAINTR
+`--like`, fotoğrafların nasıl okunduğunu ve derleyici ayarlarını eğitimin başladığı
+örnekten alır. `--license` senin modelinin lisansıdır: istediğini seç. 2. adımla, "Hızlandırıcı neyi
+alabilir, bak" ile sürdür. GPU'suz bir PC'de denendi:
+her biri sağlam ya da kusurlu dört tür devre kartı, öğrenmek için 512, sınamak için 128
+fotoğraf. CPU'da %92,2, derlenmiş halde emülasyonda %90,6 doğru; 100 düğümün hepsi
+hızlandırıcıya gidebilir. Kaggle ya da Colab'da henüz denenmedi.
 
 `--no-flip`, ok gibi sağı solu önemli sınıflar içindir. Aynı videodan kesilen
 fotoğraflar birbirine benzer: sınama o zaman gerçekte olduğundan iyi gösterir, bu yüzden
@@ -306,6 +310,27 @@ sağlam, sınamak için 50 sağlam ve 60 kusurlu fotoğraf.
 `anomaly.false_alarms: 0.1` sınırı, sağlam fotoğrafların onda biri dışarıda kalacak
 yere koyar; daha küçük pay daha az kusur bulur. Paketin kullanımı:
 [hızlı başlangıç](quick-start.md), bölüm 6.
+
+En çok farklı olan yeri de işaretler: fotoğraf genişliğinin yaklaşık beşte biri kadar bir
+kare. CPU'da, 12 ürünün her birinden 50 kusurlu fotoğrafla, bu kare kusura tek parçalı
+fotoğrafların %78'inde, dağınık parçalıların %54'ünde değdi; rastgele konan bir kare
+%13'ünde ve %7'sinde değer.
+
+### Birkaç fotoğraftan sınıf
+
+Aynı örneğin paketi, eğitim olmadan sınıf da öğrenir: fotoğrafın tümünü her sınıfın
+ortasıyla karşılaştırır. CPU'da, VisA fotoğraflarıyla ölçüldü:
+
+| Öğrenmek için sınıf başına fotoğraf | 9 farklı ürün | 4 devre kartı, her biri sağlam ya da kusurlu: 8 sınıf |
+| --- | --- | --- |
+| 3 | %100 doğru | %75 doğru |
+| 10 | %100 | %85 |
+| 20 | %100 | %87 |
+
+Öğrenmediği ürünlerin bütün fotoğraflarına `unknown` dedi, bildiklerinin ise %1'inden
+azına. Yani bütünüyle farklı görünen şeylere birkaç fotoğraf yeter. Küçük bir ayrıntı
+belirliyorsa eğit ([Kendi sınıflarını öğret](#kendi-sınıflarını-öğret)): sınıf başına
+48 ile 80 fotoğrafla aynı 8 sınıfın %92'sini doğru bildi.
 
 ### Hepsi tek sayfada
 

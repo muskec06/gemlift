@@ -171,3 +171,16 @@
 - Run: `uv run pytest -q tests/test_oddness.py`
 - Decision: D-078 to D-080.
 - Open/problem: Good for one part per photo in a fixed place, not for loose pieces (docs/en/own-model.md).
+
+### phase-10/03 depth — done (this commit)
+- What exists: gemlift/depthmap.py, tasks/depth.py (`compare`), apps/depth.py, examples/midas-small; `places` in classmap.py
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_depth.py`
+- Decision: D-081, D-082 (owner allowed such models and data).
+- Open/problem: Weak outdoors (delta_1 0.59), compiled or not. Compiling takes 12 minutes here with three at once.
+
+### phase-11/04 camera — done (this commit)
+- What exists: `video.watch_text` and `video.add_options` in apps/video.py; classify.py and odd.py have `_watch`; the page shows `text` and `place`
+- Next step will use: the same reading code; board results first if results/ has any.
+- Run: `uv run pytest -q tests/test_package.py`
+- Decision: -

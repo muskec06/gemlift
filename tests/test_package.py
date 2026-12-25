@@ -476,13 +476,26 @@ def test_the_application_for_odd_ones(tmp_path: Path, artifact: Path) -> None:
     assert "\n6 frames, " in done.stdout, done.stderr
     entry = json.loads((tmp_path / "odd" / "odd.jsonl").read_text().splitlines()[6])
     assert (entry["frame"], entry["odd"], entry["oddness"] > 1) == (5, True, True)
-    assert "needs a folder of photos" in start("street.mp4", "--learn").stderr
+    assert "needs folders of photos" in start("street.mp4", "--learn").stderr
     assert "\n6 frames, " in start("street.mp4", "--good", "known/good.npz", "--keep", "0.0003").stdout
     parts = [(tmp_path / "odd" / f"{start}odd.jsonl").read_text().splitlines() for start in ("older-", "")]
     assert [json.loads(part[0])["model"] for part in parts] == ["mobilenet-v2-odd"] * 2
     assert (json.loads(parts[1][-1])["frame"], len(parts[0]) + len(parts[1])) == (5, 2 + 6)
+    for name, shades in (("dark", (20, 25, 30, 35)), ("light", (200, 205, 210, 215))):
+        (tmp_path / "kinds" / name).mkdir(parents=True)
+        for shade in shades:
+            Image.new("RGB", (64, 64), (shade, shade, shade)).save(tmp_path / "kinds" / name / f"{shade}.png")
+    done = start("kinds", "--learn-classes", "--out", "known")
+    text = "\n215.png: light\ntold right by the other photos: 8 of 8; learned: known/classes.npz\n"
+    assert text in done.stdout, done.stderr
+    done = start("new", "--classes", "known/classes.npz")
+    assert "\n105.png: unknown (nearest: " in done.stdout, done.stderr
+    images = json.loads((tmp_path / "odd" / "odd.json").read_text())["images"]
+    assert [entry["class"] for entry in images[:2]] == [None, "light"]
+    assert "not a file written by --learn-classes" in start("new", "--classes", "known/good.npz").stderr
+    assert "one folder of photos per class" in start("good", "--learn-classes").stderr
     assert "at least 10 good photos, got 3" in start("new", "--learn").stderr
-    assert "one of the arguments --learn --good is required" in start("new").stderr
+    assert "one of the arguments --learn --good --learn-classes --classes is required" in start("new").stderr
 
 
 def test_refusals(tmp_path: Path, manifest: ModelManifest, artifact: Path) -> None:

@@ -61,7 +61,9 @@ class Anomaly:
 
     def application(self, manifest: ModelManifest, models_dir: Path) -> Application:
         settings = _how(manifest).model_dump(mode="json")
-        return Application("odd", "Says which images look different from good ones", settings, ("oddness.py",))
+        return Application(
+            "odd", "Says which images look different from good ones", settings, ("kinds.py", "oddness.py")
+        )
 
     def output_kind(self, manifest: ModelManifest) -> None:
         return None
